@@ -210,11 +210,13 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
                 () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
         registerGate("sodium.perf.RenderRegionSectionsAccessor",
                 () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
-        registerGate("sodium.perf.OcclusionCullerInvoker",
-                () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
         registerGate("sodium.perf.ViewportFrustumAccessor",
                 () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
-        registerGate("sodium.perf.VisibleChunkCollectorShadowSkipMixin",
+        registerGate("sodium.perf.RenderRegionNonEmptyMaskMixin",
+                () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
+        registerGate("sodium.perf.RenderSectionNonEmptyMaskMixin",
+                () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
+        registerGate("sodium.perf.VisibleChunkCollectorListsAccessor",
                 () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
         registerGate("iris.perf.BoxCullerAccessor",
                 () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));

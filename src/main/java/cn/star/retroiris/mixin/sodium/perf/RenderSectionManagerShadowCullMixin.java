@@ -3,18 +3,20 @@ package cn.star.retroiris.mixin.sodium.perf;
 import cn.star.retroiris.config.CompatGuard;
 import cn.star.retroiris.config.RetroIrisConfig;
 import cn.star.retroiris.iris.perf.ShadowFrustumClassifier;
-import cn.star.retroiris.sodium.perf.ShadowCollectorControl;
+import cn.star.retroiris.sodium.perf.ShadowRegionMaskAccess;
 import cn.star.retroiris.sodium.upload.IrisShadowStateBridge;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceOpenHashMap;
-import me.jellysquid.mods.sodium.client.render.chunk.ChunkUpdateType;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSection;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSectionManager;
+import me.jellysquid.mods.sodium.client.render.chunk.lists.ChunkRenderList;
 import me.jellysquid.mods.sodium.client.render.chunk.occlusion.OcclusionCuller;
 import me.jellysquid.mods.sodium.client.render.chunk.region.RenderRegion;
 import me.jellysquid.mods.sodium.client.render.chunk.region.RenderRegionManager;
 import me.jellysquid.mods.sodium.client.render.viewport.CameraTransform;
 import me.jellysquid.mods.sodium.client.render.viewport.Viewport;
+import org.embeddedt.embeddium.api.render.chunk.RenderSectionDistanceFilter;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.ArrayDeque;
+import java.lang.reflect.Field;
 import java.util.Map;
 
 @Mixin(value = RenderSectionManager.class, priority = 1100)
@@ -33,23 +35,25 @@ public abstract class RenderSectionManagerShadowCullMixin {
     private static final float RETROIRIS_SECTION_PAD = 1.125f;
 
     @Unique
-    private static final int RETROIRIS_SHADOW_IDLE_REBUILD_CAP = 16;
-
-    @Unique
-    private static final ChunkUpdateType[] RETROIRIS_UPDATE_TYPES = ChunkUpdateType.values();
+    private static final long[] RETROIRIS_OCTANT_MASKS = {
+            0x0000333300003333L,
+            0x0000CCCC0000CCCCL,
+            0x3333000033330000L,
+            0xCCCC0000CCCC0000L
+    };
 
     @Shadow(remap = false)
     @Final
     private RenderRegionManager regions;
-
-    @Shadow(remap = false)
-    private Map<ChunkUpdateType, ArrayDeque<RenderSection>> rebuildLists;
 
     @Unique
     private final ShadowFrustumClassifier retroiris$shadowFrustum = new ShadowFrustumClassifier();
 
     @Unique
     private boolean retroiris$preserveRebuildListsThisCall;
+
+    @Unique
+    private static RenderSectionDistanceFilter retroiris$cachedDistanceFilter;
 
     @Inject(method = "checkTranslucencyChange()V", at = @At("HEAD"), cancellable = true, remap = false)
     private void retroiris$skipShadowTranslucencyCheck(CallbackInfo ci) {
@@ -96,10 +100,7 @@ public abstract class RenderSectionManagerShadowCullMixin {
             ),
             remap = false
     )
-    private boolean retroiris$guardShadowRebuildListsWrite(
-            RenderSectionManager instance,
-            Map<ChunkUpdateType, ArrayDeque<RenderSection>> value
-    ) {
+    private boolean retroiris$guardShadowRebuildListsWrite(RenderSectionManager instance, Map<?, ?> value) {
         boolean preserve = this.retroiris$preserveRebuildListsThisCall;
         this.retroiris$preserveRebuildListsThisCall = false;
         return !preserve;
@@ -112,27 +113,38 @@ public abstract class RenderSectionManagerShadowCullMixin {
             float searchDistance,
             int frame
     ) {
-        ShadowCollectorControl ctrl = visitor instanceof ShadowCollectorControl c ? c : null;
-        if (ctrl != null) {
-            int rebuildBudget = this.retroiris$isRebuildListsEmpty() ? RETROIRIS_SHADOW_IDLE_REBUILD_CAP : 0;
-            ctrl.retroiris$configureShadowMode(rebuildBudget);
-        }
+        // Oculus 阴影阶段在 createTerrainRenderList 返回后即取消 update()，不覆盖主阶段 rebuildLists
+        this.retroiris$preserveRebuildListsThisCall = true;
 
         ShadowFrustumClassifier classifier = this.retroiris$shadowFrustum;
         classifier.prepare(((ViewportFrustumAccessor) (Object) viewport).retroiris$getFrustum());
         if (classifier.isCullEverything()) {
-            this.retroiris$preserveRebuildListsThisCall = true;
             return;
         }
 
+        RenderSectionDistanceFilter distanceFilter = retroiris$getDistanceFilter();
+        boolean isDefaultDistFilter = (distanceFilter == RenderSectionDistanceFilter.DEFAULT);
+        float searchDistSq = searchDistance * searchDistance;
+        ObjectArrayList<ChunkRenderList> sortedRenderLists = visitor instanceof VisibleChunkCollectorListsAccessor lists
+                ? lists.retroiris$getSortedRenderLists()
+                : null;
+
         Long2ReferenceOpenHashMap<RenderRegion> regionMap = ((RenderRegionManagerAccessor) this.regions).retroiris$getRegions();
         CameraTransform transform = viewport.getTransform();
+        float fracX = transform.fracX;
+        float fracY = transform.fracY;
+        float fracZ = transform.fracZ;
         float regionBoundDist = searchDistance + 16.0f;
 
         for (RenderRegion region : regionMap.values()) {
             if (region == null || region.isEmpty()) {
                 continue;
             }
+            ShadowRegionMaskAccess maskAccess = (ShadowRegionMaskAccess) region;
+            if (!maskAccess.retroiris$hasAnyNonEmptySection()) {
+                continue;
+            }
+
             int dxMin = region.getOriginX() - transform.intX;
             int dyMin = region.getOriginY() - transform.intY;
             int dzMin = region.getOriginZ() - transform.intZ;
@@ -143,9 +155,9 @@ public abstract class RenderSectionManagerShadowCullMixin {
                 continue;
             }
 
-            float regBaseX = dxMin - transform.fracX;
-            float regBaseY = dyMin - transform.fracY;
-            float regBaseZ = dzMin - transform.fracZ;
+            float regBaseX = dxMin - fracX;
+            float regBaseY = dyMin - fracY;
+            float regBaseZ = dzMin - fracZ;
 
             int regionClass = classifier.classifyBox(
                     regBaseX - RETROIRIS_SECTION_PAD,
@@ -159,109 +171,241 @@ public abstract class RenderSectionManagerShadowCullMixin {
                 continue;
             }
 
+            boolean regionFullyInDist = false;
+            if (isDefaultDistFilter) {
+                float farX = Math.max(Math.abs(regBaseX), Math.abs(regBaseX + 128.0f));
+                float farY = Math.max(Math.abs(regBaseY), Math.abs(regBaseY + 64.0f));
+                float farZ = Math.max(Math.abs(regBaseZ), Math.abs(regBaseZ + 128.0f));
+                regionFullyInDist = (farX * farX + farZ * farZ < searchDistSq) && (farY < searchDistance);
+            }
+
+            long m0 = maskAccess.retroiris$getNonEmptyMask0();
+            long m1 = maskAccess.retroiris$getNonEmptyMask1();
+            long m2 = maskAccess.retroiris$getNonEmptyMask2();
+            long m3 = maskAccess.retroiris$getNonEmptyMask3();
             RenderSection[] sections = ((RenderRegionSectionsAccessor) region).retroiris$getSections();
-            boolean allowEmptyPending = ctrl != null && ctrl.retroiris$getRemainingShadowRebuildBudget() > 0;
+            ChunkRenderList renderList = region.getRenderList();
+            boolean listInitialized = false;
 
             if (regionClass == ShadowFrustumClassifier.INSIDE) {
-                for (int i = 0; i < sections.length; i++) {
-                    RenderSection section = sections[i];
-                    if (section == null) {
-                        continue;
+                if (regionFullyInDist && sortedRenderLists != null) {
+                    if (m0 != 0L) {
+                        listInitialized = retroiris$emitWordUnchecked(m0, 0, sections, renderList, sortedRenderLists, listInitialized, frame);
                     }
-                    if (section.getFlags() == 0
-                            && (!allowEmptyPending || section.getPendingUpdate() == null || section.getBuildCancellationToken() != null)) {
-                        continue;
+                    if (m1 != 0L) {
+                        listInitialized = retroiris$emitWordUnchecked(m1, 64, sections, renderList, sortedRenderLists, listInitialized, frame);
                     }
-                    if (OcclusionCullerInvoker.retroiris$isWithinRenderDistance(transform, section, searchDistance)) {
-                        section.setLastVisibleFrame(frame);
-                        visitor.visit(section, true);
-                        if (allowEmptyPending && ctrl.retroiris$getRemainingShadowRebuildBudget() <= 0) {
-                            allowEmptyPending = false;
-                        }
+                    if (m2 != 0L) {
+                        listInitialized = retroiris$emitWordUnchecked(m2, 128, sections, renderList, sortedRenderLists, listInitialized, frame);
+                    }
+                    if (m3 != 0L) {
+                        retroiris$emitWordUnchecked(m3, 192, sections, renderList, sortedRenderLists, listInitialized, frame);
+                    }
+                } else {
+                    if (m0 != 0L) {
+                        listInitialized = retroiris$emitWord(m0, 0, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, false);
+                    }
+                    if (m1 != 0L) {
+                        listInitialized = retroiris$emitWord(m1, 64, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, false);
+                    }
+                    if (m2 != 0L) {
+                        listInitialized = retroiris$emitWord(m2, 128, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, false);
+                    }
+                    if (m3 != 0L) {
+                        retroiris$emitWord(m3, 192, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, false);
                     }
                 }
                 continue;
             }
 
-            // 区域跨边界时按 4x2x4 八分体细分，避免对完全在内部或外部的子块逐个执行 13 平面测试
-            for (int ox = 0; ox < 8; ox += 4) {
-                float octBaseX = regBaseX + (ox << 4);
-                for (int oz = 0; oz < 8; oz += 4) {
-                    float octBaseZ = regBaseZ + (oz << 4);
-                    for (int oy = 0; oy < 4; oy += 2) {
-                        float octBaseY = regBaseY + (oy << 4);
-                        int octClass = classifier.classifyBox(
-                                octBaseX - RETROIRIS_SECTION_PAD,
-                                octBaseY - RETROIRIS_SECTION_PAD,
-                                octBaseZ - RETROIRIS_SECTION_PAD,
-                                octBaseX + 64.0f + RETROIRIS_SECTION_PAD,
-                                octBaseY + 32.0f + RETROIRIS_SECTION_PAD,
-                                octBaseZ + 64.0f + RETROIRIS_SECTION_PAD
-                        );
-                        if (octClass == ShadowFrustumClassifier.OUTSIDE) {
-                            continue;
-                        }
+            // 区域跨边界时按 4x2x4 八分体细分，并先用位掩码直接跳过全空八分体
+            for (int halfX = 0; halfX < 2; halfX++) {
+                long wordA = halfX == 0 ? m0 : m2;
+                long wordB = halfX == 0 ? m1 : m3;
+                if ((wordA | wordB) == 0L) {
+                    continue;
+                }
+                int offsetA = halfX << 7;
+                int offsetB = offsetA | 64;
+                float octBaseX = regBaseX + (halfX << 6);
 
-                        boolean checkSectionFrustum = (octClass == ShadowFrustumClassifier.INTERSECT);
-                        for (int lx = ox; lx < ox + 4; lx++) {
-                            float secBaseX = regBaseX + (lx << 4);
-                            for (int lz = oz; lz < oz + 4; lz++) {
-                                float secBaseZ = regBaseZ + (lz << 4);
-                                int baseIdx = (lx << 5) | (lz << 2);
-                                for (int ly = oy; ly < oy + 2; ly++) {
-                                    RenderSection section = sections[baseIdx | ly];
-                                    if (section == null) {
-                                        continue;
-                                    }
-                                    if (section.getFlags() == 0
-                                            && (!allowEmptyPending || section.getPendingUpdate() == null || section.getBuildCancellationToken() != null)) {
-                                        continue;
-                                    }
-                                    if (!OcclusionCullerInvoker.retroiris$isWithinRenderDistance(transform, section, searchDistance)) {
-                                        continue;
-                                    }
-                                    if (checkSectionFrustum) {
-                                        float secBaseY = regBaseY + (ly << 4);
-                                        if (!classifier.testBox(
-                                                secBaseX - RETROIRIS_SECTION_PAD,
-                                                secBaseY - RETROIRIS_SECTION_PAD,
-                                                secBaseZ - RETROIRIS_SECTION_PAD,
-                                                secBaseX + 16.0f + RETROIRIS_SECTION_PAD,
-                                                secBaseY + 16.0f + RETROIRIS_SECTION_PAD,
-                                                secBaseZ + 16.0f + RETROIRIS_SECTION_PAD
-                                        )) {
-                                            continue;
-                                        }
-                                    }
-                                    section.setLastVisibleFrame(frame);
-                                    visitor.visit(section, true);
-                                    if (allowEmptyPending && ctrl.retroiris$getRemainingShadowRebuildBudget() <= 0) {
-                                        allowEmptyPending = false;
-                                    }
-                                }
-                            }
+                for (int q = 0; q < 4; q++) {
+                    long octMask = RETROIRIS_OCTANT_MASKS[q];
+                    long a = wordA & octMask;
+                    long b = wordB & octMask;
+                    if ((a | b) == 0L) {
+                        continue;
+                    }
+
+                    int oz = (q & 2) << 1;
+                    int oy = (q & 1) << 1;
+                    float octBaseZ = regBaseZ + (oz << 4);
+                    float octBaseY = regBaseY + (oy << 4);
+
+                    int octClass = classifier.classifyBox(
+                            octBaseX - RETROIRIS_SECTION_PAD,
+                            octBaseY - RETROIRIS_SECTION_PAD,
+                            octBaseZ - RETROIRIS_SECTION_PAD,
+                            octBaseX + 64.0f + RETROIRIS_SECTION_PAD,
+                            octBaseY + 32.0f + RETROIRIS_SECTION_PAD,
+                            octBaseZ + 64.0f + RETROIRIS_SECTION_PAD
+                    );
+                    if (octClass == ShadowFrustumClassifier.OUTSIDE) {
+                        continue;
+                    }
+
+                    boolean checkSecFrustum = (octClass == ShadowFrustumClassifier.INTERSECT);
+                    if (!checkSecFrustum && regionFullyInDist && sortedRenderLists != null) {
+                        if (a != 0L) {
+                            listInitialized = retroiris$emitWordUnchecked(a, offsetA, sections, renderList, sortedRenderLists, listInitialized, frame);
+                        }
+                        if (b != 0L) {
+                            listInitialized = retroiris$emitWordUnchecked(b, offsetB, sections, renderList, sortedRenderLists, listInitialized, frame);
+                        }
+                    } else {
+                        if (a != 0L) {
+                            listInitialized = retroiris$emitWord(a, offsetA, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, checkSecFrustum);
+                        }
+                        if (b != 0L) {
+                            listInitialized = retroiris$emitWord(b, offsetB, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, checkSecFrustum);
                         }
                     }
                 }
             }
         }
-
-        this.retroiris$preserveRebuildListsThisCall = (ctrl == null) || !ctrl.retroiris$hasShadowRebuildsQueued();
     }
 
     @Unique
-    private boolean retroiris$isRebuildListsEmpty() {
-        Map<ChunkUpdateType, ArrayDeque<RenderSection>> lists = this.rebuildLists;
-        if (lists == null || lists.isEmpty()) {
-            return true;
-        }
-        for (int i = 0; i < RETROIRIS_UPDATE_TYPES.length; i++) {
-            ArrayDeque<RenderSection> queue = lists.get(RETROIRIS_UPDATE_TYPES[i]);
-            if (queue != null && !queue.isEmpty()) {
-                return false;
+    private static boolean retroiris$emitWordUnchecked(
+            long bits,
+            int wordOffset,
+            RenderSection[] sections,
+            ChunkRenderList renderList,
+            ObjectArrayList<ChunkRenderList> sortedRenderLists,
+            boolean listInitialized,
+            int frame
+    ) {
+        while (bits != 0L) {
+            int bit = Long.numberOfTrailingZeros(bits);
+            bits &= bits - 1L;
+            RenderSection section = sections[wordOffset + bit];
+            if (section == null) {
+                continue;
+            }
+            section.setLastVisibleFrame(frame);
+            if (!listInitialized) {
+                renderList.reset(frame);
+                sortedRenderLists.add(renderList);
+                listInitialized = true;
+            }
+            if (section.getFlags() != 0) {
+                renderList.add(section);
             }
         }
-        return true;
+        return listInitialized;
+    }
+
+    @Unique
+    private static boolean retroiris$emitWord(
+            long bits,
+            int wordOffset,
+            RenderSection[] sections,
+            ChunkRenderList renderList,
+            ObjectArrayList<ChunkRenderList> sortedRenderLists,
+            OcclusionCuller.Visitor visitor,
+            boolean listInitialized,
+            int frame,
+            int dxMin,
+            int dyMin,
+            int dzMin,
+            float fracX,
+            float fracY,
+            float fracZ,
+            float searchDistance,
+            boolean regionFullyInDist,
+            RenderSectionDistanceFilter distanceFilter,
+            ShadowFrustumClassifier classifier,
+            boolean checkSectionFrustum
+    ) {
+        while (bits != 0L) {
+            int bit = Long.numberOfTrailingZeros(bits);
+            bits &= bits - 1L;
+            int idx = wordOffset + bit;
+
+            int lx = idx >>> 5;
+            int lz = (idx >>> 2) & 7;
+            int ly = idx & 3;
+            int secDxMin = dxMin + (lx << 4);
+            int secDyMin = dyMin + (ly << 4);
+            int secDzMin = dzMin + (lz << 4);
+
+            if (!regionFullyInDist) {
+                float sx = retroiris$nearestToZero(secDxMin, secDxMin + 16) - fracX;
+                float sy = retroiris$nearestToZero(secDyMin, secDyMin + 16) - fracY;
+                float sz = retroiris$nearestToZero(secDzMin, secDzMin + 16) - fracZ;
+                if (!distanceFilter.isWithinDistance(sx, sy, sz, searchDistance)) {
+                    continue;
+                }
+            }
+
+            if (checkSectionFrustum) {
+                float secBaseX = secDxMin - fracX;
+                float secBaseY = secDyMin - fracY;
+                float secBaseZ = secDzMin - fracZ;
+                if (!classifier.testBox(
+                        secBaseX - RETROIRIS_SECTION_PAD,
+                        secBaseY - RETROIRIS_SECTION_PAD,
+                        secBaseZ - RETROIRIS_SECTION_PAD,
+                        secBaseX + 16.0f + RETROIRIS_SECTION_PAD,
+                        secBaseY + 16.0f + RETROIRIS_SECTION_PAD,
+                        secBaseZ + 16.0f + RETROIRIS_SECTION_PAD
+                )) {
+                    continue;
+                }
+            }
+
+            RenderSection section = sections[idx];
+            if (section == null) {
+                continue;
+            }
+            section.setLastVisibleFrame(frame);
+            if (sortedRenderLists != null) {
+                if (!listInitialized) {
+                    renderList.reset(frame);
+                    sortedRenderLists.add(renderList);
+                    listInitialized = true;
+                }
+                if (section.getFlags() != 0) {
+                    renderList.add(section);
+                }
+            } else {
+                visitor.visit(section, true);
+            }
+        }
+        return listInitialized;
+    }
+
+    @Unique
+    private static RenderSectionDistanceFilter retroiris$getDistanceFilter() {
+        RenderSectionDistanceFilter filter = retroiris$cachedDistanceFilter;
+        if (filter != null) {
+            return filter;
+        }
+        // DistanceFilterHolder 为 Embeddium 包私有内部类且 INSTANCE 仅在 clinit 初始化一次，反射读取一次并缓存以避免跨包 static Accessor 触发 IllegalAccessError
+        try {
+            Class<?> holder = Class.forName(
+                    "me.jellysquid.mods.sodium.client.render.chunk.occlusion.OcclusionCuller$DistanceFilterHolder");
+            Field field = holder.getDeclaredField("INSTANCE");
+            field.setAccessible(true);
+            filter = (RenderSectionDistanceFilter) field.get(null);
+        } catch (Throwable ignored) {
+            filter = null;
+        }
+        if (filter == null) {
+            filter = RenderSectionDistanceFilter.DEFAULT;
+        }
+        retroiris$cachedDistanceFilter = filter;
+        return filter;
     }
 
     @Unique

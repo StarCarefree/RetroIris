@@ -19,6 +19,8 @@ public final class ShadowFrustumClassifier {
     public static final int INTERSECT = 1;
     public static final int INSIDE = 2;
 
+    private static final int MAX_PLANES = 13;
+
     private static final int MODE_FALLBACK = 0;
     private static final int MODE_NON_CULLING = 1;
     private static final int MODE_CULL_ALL = 2;
@@ -26,9 +28,13 @@ public final class ShadowFrustumClassifier {
     private static final int MODE_ADVANCED = 4;
     private static final int MODE_REVERSED_ADVANCED = 5;
 
+    private final float[] planeX = new float[MAX_PLANES];
+    private final float[] planeY = new float[MAX_PLANES];
+    private final float[] planeZ = new float[MAX_PLANES];
+    private final float[] planeNegW = new float[MAX_PLANES];
+
     private int mode;
     private Frustum frustum;
-    private Vector4f[] planes;
     private int planeCount;
     private boolean hasBoxCuller;
     private double boxMaxDist;
@@ -37,7 +43,6 @@ public final class ShadowFrustumClassifier {
 
     public void prepare(Frustum frustum) {
         this.frustum = frustum;
-        this.planes = null;
         this.planeCount = 0;
         this.hasBoxCuller = false;
         this.hasDistCuller = false;
@@ -59,8 +64,9 @@ public final class ShadowFrustumClassifier {
             // Reversed 继承自 Advanced，必须先于 Advanced 分支匹配
             AdvancedShadowCullingFrustumAccessor adv = (AdvancedShadowCullingFrustumAccessor) frustum;
             this.mode = MODE_REVERSED_ADVANCED;
-            this.planes = adv.retroiris$getPlanes();
-            this.planeCount = adv.retroiris$getPlaneCount();
+            if (!loadPlanes(adv.retroiris$getPlanes(), adv.retroiris$getPlaneCount())) {
+                return;
+            }
             BoxCuller box = adv.retroiris$getBoxCuller();
             if (box != null) {
                 this.hasBoxCuller = true;
@@ -74,8 +80,9 @@ public final class ShadowFrustumClassifier {
         } else if (frustum instanceof AdvancedShadowCullingFrustum) {
             AdvancedShadowCullingFrustumAccessor adv = (AdvancedShadowCullingFrustumAccessor) frustum;
             this.mode = MODE_ADVANCED;
-            this.planes = adv.retroiris$getPlanes();
-            this.planeCount = adv.retroiris$getPlaneCount();
+            if (!loadPlanes(adv.retroiris$getPlanes(), adv.retroiris$getPlaneCount())) {
+                return;
+            }
             BoxCuller box = adv.retroiris$getBoxCuller();
             if (box != null) {
                 this.hasBoxCuller = true;
@@ -84,6 +91,28 @@ public final class ShadowFrustumClassifier {
         } else {
             this.mode = MODE_FALLBACK;
         }
+    }
+
+    private boolean loadPlanes(Vector4f[] src, int count) {
+        if (src == null || count < 0 || count > MAX_PLANES || count > src.length) {
+            this.mode = MODE_FALLBACK;
+            this.planeCount = 0;
+            return false;
+        }
+        for (int i = 0; i < count; i++) {
+            Vector4f p = src[i];
+            if (p == null) {
+                this.mode = MODE_FALLBACK;
+                this.planeCount = 0;
+                return false;
+            }
+            this.planeX[i] = p.x;
+            this.planeY[i] = p.y;
+            this.planeZ[i] = p.z;
+            this.planeNegW[i] = -p.w;
+        }
+        this.planeCount = count;
+        return true;
     }
 
     public boolean isCullEverything() {
@@ -112,7 +141,7 @@ public final class ShadowFrustumClassifier {
                     }
                     boxInside = isInsideBox(this.boxMaxDist, minX, minY, minZ, maxX, maxY, maxZ);
                 }
-                int planeRes = classifyPlanes(this.planes, this.planeCount, minX, minY, minZ, maxX, maxY, maxZ);
+                int planeRes = classifyPlanes(minX, minY, minZ, maxX, maxY, maxZ);
                 if (planeRes == OUTSIDE) {
                     return OUTSIDE;
                 }
@@ -131,11 +160,11 @@ public final class ShadowFrustumClassifier {
                         return distInside ? INSIDE : INTERSECT;
                     }
                     if (!isOutsideBox(this.boxMaxDist, minX, minY, minZ, maxX, maxY, maxZ)) {
-                        int planeRes = classifyPlanes(this.planes, this.planeCount, minX, minY, minZ, maxX, maxY, maxZ);
+                        int planeRes = classifyPlanes(minX, minY, minZ, maxX, maxY, maxZ);
                         return (planeRes == INSIDE && distInside) ? INSIDE : INTERSECT;
                     }
                 }
-                int planeRes = classifyPlanes(this.planes, this.planeCount, minX, minY, minZ, maxX, maxY, maxZ);
+                int planeRes = classifyPlanes(minX, minY, minZ, maxX, maxY, maxZ);
                 if (planeRes == OUTSIDE) {
                     return OUTSIDE;
                 }
@@ -162,7 +191,7 @@ public final class ShadowFrustumClassifier {
                 if (this.hasBoxCuller && isOutsideBox(this.boxMaxDist, minX, minY, minZ, maxX, maxY, maxZ)) {
                     return false;
                 }
-                return testPlanes(this.planes, this.planeCount, minX, minY, minZ, maxX, maxY, maxZ);
+                return testPlanes(minX, minY, minZ, maxX, maxY, maxZ);
             }
             case MODE_REVERSED_ADVANCED -> {
                 if (this.hasDistCuller && isOutsideBox(this.distMaxDist, minX, minY, minZ, maxX, maxY, maxZ)) {
@@ -171,7 +200,7 @@ public final class ShadowFrustumClassifier {
                 if (this.hasBoxCuller && !isOutsideBox(this.boxMaxDist, minX, minY, minZ, maxX, maxY, maxZ)) {
                     return true;
                 }
-                return testPlanes(this.planes, this.planeCount, minX, minY, minZ, maxX, maxY, maxZ);
+                return testPlanes(minX, minY, minZ, maxX, maxY, maxZ);
             }
             default -> {
                 return this.frustum.testAab(minX, minY, minZ, maxX, maxY, maxZ);
@@ -193,28 +222,31 @@ public final class ShadowFrustumClassifier {
                 && (double) minZ >= -maxDist && (double) maxZ <= maxDist;
     }
 
-    private static int classifyPlanes(Vector4f[] planes, int planeCount,
-                                      float minX, float minY, float minZ,
-                                      float maxX, float maxY, float maxZ) {
+    private int classifyPlanes(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
         int result = INSIDE;
-        for (int i = 0; i < planeCount; i++) {
-            Vector4f plane = planes[i];
-            float nx = plane.x;
-            float ny = plane.y;
-            float nz = plane.z;
-            float w = plane.w;
+        int count = this.planeCount;
+        float[] pxArr = this.planeX;
+        float[] pyArr = this.planeY;
+        float[] pzArr = this.planeZ;
+        float[] negWArr = this.planeNegW;
+
+        for (int i = 0; i < count; i++) {
+            float nx = pxArr[i];
+            float ny = pyArr[i];
+            float nz = pzArr[i];
+            float negW = negWArr[i];
 
             float px = nx < 0.0F ? minX : maxX;
             float py = ny < 0.0F ? minY : maxY;
             float pz = nz < 0.0F ? minZ : maxZ;
-            if (Math.fma(nx, px, Math.fma(ny, py, nz * pz)) < -w) {
+            if (Math.fma(nx, px, Math.fma(ny, py, nz * pz)) < negW) {
                 return OUTSIDE;
             }
             if (result == INSIDE) {
                 float qx = nx < 0.0F ? maxX : minX;
                 float qy = ny < 0.0F ? maxY : minY;
                 float qz = nz < 0.0F ? maxZ : minZ;
-                if (Math.fma(nx, qx, Math.fma(ny, qy, nz * qz)) < -w) {
+                if (Math.fma(nx, qx, Math.fma(ny, qy, nz * qz)) < negW) {
                     result = INTERSECT;
                 }
             }
@@ -222,18 +254,21 @@ public final class ShadowFrustumClassifier {
         return result;
     }
 
-    private static boolean testPlanes(Vector4f[] planes, int planeCount,
-                                      float minX, float minY, float minZ,
-                                      float maxX, float maxY, float maxZ) {
-        for (int i = 0; i < planeCount; i++) {
-            Vector4f plane = planes[i];
-            float nx = plane.x;
-            float ny = plane.y;
-            float nz = plane.z;
+    private boolean testPlanes(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        int count = this.planeCount;
+        float[] pxArr = this.planeX;
+        float[] pyArr = this.planeY;
+        float[] pzArr = this.planeZ;
+        float[] negWArr = this.planeNegW;
+
+        for (int i = 0; i < count; i++) {
+            float nx = pxArr[i];
+            float ny = pyArr[i];
+            float nz = pzArr[i];
             float px = nx < 0.0F ? minX : maxX;
             float py = ny < 0.0F ? minY : maxY;
             float pz = nz < 0.0F ? minZ : maxZ;
-            if (Math.fma(nx, px, Math.fma(ny, py, nz * pz)) < -plane.w) {
+            if (Math.fma(nx, px, Math.fma(ny, py, nz * pz)) < negWArr[i]) {
                 return false;
             }
         }
