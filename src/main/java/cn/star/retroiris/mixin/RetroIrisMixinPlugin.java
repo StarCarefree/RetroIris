@@ -212,6 +212,18 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
                 () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
         registerGate("sodium.perf.OcclusionCullerInvoker",
                 () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
+        registerGate("sodium.perf.ViewportFrustumAccessor",
+                () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
+        registerGate("sodium.perf.VisibleChunkCollectorShadowSkipMixin",
+                () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
+        registerGate("iris.perf.BoxCullerAccessor",
+                () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
+        registerGate("iris.perf.AdvancedShadowCullingFrustumAccessor",
+                () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
+        registerGate("iris.perf.ReversedShadowFrustumAccessor",
+                () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
+        registerGate("iris.perf.BoxCullingFrustumAccessor",
+                () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
         registerGate("sodium.perf.RenderSectionManagerShadowCullMixin",
                 () -> checkIrisAndConfig(RetroIrisConfig.Sodium.SHADOW_PASS_FAST_CULLING.path()));
 

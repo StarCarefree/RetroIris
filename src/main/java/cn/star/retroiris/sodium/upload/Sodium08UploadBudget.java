@@ -6,9 +6,12 @@ import cn.star.retroiris.sodium.upload.estimation.UploadDurationEstimator;
 import me.jellysquid.mods.sodium.client.render.chunk.compile.ChunkBuildOutput;
 import me.jellysquid.mods.sodium.client.render.chunk.compile.executor.ChunkJobResult;
 import me.jellysquid.mods.sodium.client.render.chunk.data.BuiltSectionMeshParts;
+import me.jellysquid.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
+import me.jellysquid.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import me.jellysquid.mods.sodium.client.util.NativeBuffer;
 
 import java.util.Collection;
+import java.util.Map;
 
 public final class Sodium08UploadBudget {
     public static final Sodium08UploadBudget INSTANCE = new Sodium08UploadBudget();
@@ -135,8 +138,27 @@ public final class Sodium08UploadBudget {
             return 0L;
         }
 
+        Map<TerrainRenderPass, BuiltSectionMeshParts> meshes = output.meshes;
+        int mapSize = meshes.size();
+        if (mapSize == 0) {
+            return 0L;
+        }
+
         long size = 0L;
-        for (BuiltSectionMeshParts mesh : output.meshes.values()) {
+        int matched = 0;
+        TerrainRenderPass[] standardPasses = DefaultTerrainRenderPasses.ALL;
+        for (int i = 0; i < standardPasses.length; i++) {
+            BuiltSectionMeshParts mesh = meshes.get(standardPasses[i]);
+            if (mesh != null) {
+                size += getLength(mesh.getVertexData()) + getLength(mesh.getIndexData());
+                if (++matched == mapSize) {
+                    return size;
+                }
+            }
+        }
+
+        size = 0L;
+        for (BuiltSectionMeshParts mesh : meshes.values()) {
             size += getLength(mesh.getVertexData());
             size += getLength(mesh.getIndexData());
         }
