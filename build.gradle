@@ -163,6 +163,8 @@ dependencies {
 
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
@@ -215,4 +217,34 @@ tasks.named('jarJar').configure {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+}
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+    workingDir = layout.buildDirectory.dir('tmp/test/run').get().asFile
+    doFirst {
+        workingDir.mkdirs()
+    }
+}
+
+// 兼容 Windows 中文路径下 IDEA 以 UTF-8 写出 @argfile、java.exe 按 GBK 读取导致测试类路径乱码的问题
+def asciiEncoder = java.nio.charset.StandardCharsets.US_ASCII.newEncoder()
+def asciiTmpDir = new File(System.getProperty('java.io.tmpdir'))
+if (!asciiEncoder.canEncode(project.projectDir.absolutePath)
+        && asciiEncoder.canEncode(asciiTmpDir.absolutePath)) {
+    def projectHash = Integer.toHexString(project.projectDir.absolutePath.hashCode())
+    def packageAsciiTestClasspath = tasks.register('packageAsciiTestClasspath', Jar) {
+        dependsOn tasks.named('classes'), tasks.named('testClasses')
+        destinationDirectory.set(new File(asciiTmpDir, "retroiris-test-cp-${projectHash}"))
+        archiveFileName.set('test-classes.jar')
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        from(sourceSets.test.output)
+        from(sourceSets.main.output)
+    }
+    tasks.named('test', Test).configure {
+        dependsOn packageAsciiTestClasspath
+        classpath = files(packageAsciiTestClasspath.flatMap { it.archiveFile }) + classpath.filter { file ->
+            java.nio.charset.StandardCharsets.US_ASCII.newEncoder().canEncode(file.absolutePath)
+        }
+    }
 }

@@ -67,7 +67,19 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
         registerGate("sodium.blit.RenderTargetFastBlitMixin",
                 () -> checkConfig(RetroIrisConfig.Sodium.FAST_FRAME_BUFFER_BLIT.path()));
         registerGate("sodium.perf.BlockOcclusionCacheTrapdoorMixin",
-                () -> checkConfig(RetroIrisConfig.Sodium.TRAPDOOR_BLOCK_OCCLUSION.path()));
+                () -> checkAnyConfig(
+                        RetroIrisConfig.Sodium.TRAPDOOR_BLOCK_OCCLUSION.path(),
+                        RetroIrisConfig.Sodium.SOLID_TRAPDOOR_OPTIMIZATION.path()));
+        registerGate("sodium.perf.ChunkBuilderMeshingTaskSolidTrapdoorMixin",
+                () -> checkConfig(RetroIrisConfig.Sodium.SOLID_TRAPDOOR_OPTIMIZATION.path()));
+        registerGate("iris.perf.SolidTrapdoorIrisReloadMixin",
+                () -> checkIrisAndAnyConfig(
+                        RetroIrisConfig.Sodium.TRAPDOOR_BLOCK_OCCLUSION.path(),
+                        RetroIrisConfig.Sodium.SOLID_TRAPDOOR_OPTIMIZATION.path()));
+        registerGate("iris.perf.SolidTrapdoorWorldSettingsMixin",
+                () -> checkIrisAndAnyConfig(
+                        RetroIrisConfig.Sodium.TRAPDOOR_BLOCK_OCCLUSION.path(),
+                        RetroIrisConfig.Sodium.SOLID_TRAPDOOR_OPTIMIZATION.path()));
 
         // M2: Iris 1.21.1 P0/P1 性能优化与 Bug 修复
         registerGate("iris.perf.TriEqualsPerfMixin",
@@ -328,6 +340,13 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
             return "Oculus/Iris (net.irisshaders.iris) not present";
         }
         return checkConfig(configPath);
+    }
+
+    private static String checkIrisAndAnyConfig(String... configPaths) {
+        if (!CompatGuard.isIrisPresent()) {
+            return "Oculus/Iris (net.irisshaders.iris) not present";
+        }
+        return checkAnyConfig(configPaths);
     }
 
     @Override

@@ -1,6 +1,8 @@
-[English](README.md) | [简体中文](README_ZH.md)
-
-# RetroIris
+<div align="center">
+  <img src="src/main/resources/icon.png" alt="RetroIris Logo" width="128" />
+  <h1>RetroIris</h1>
+  <p><a href="README.md">English</a> | <a href="README_ZH.md">简体中文</a></p>
+</div>
 
 RetroIris is a client-side rendering enhancement mod for **Minecraft 1.20.1 (Forge)** that backports modern Iris and Sodium performance optimizations, shader features, and bug fixes to **Oculus** and **Embeddium**.
 

@@ -3,6 +3,7 @@ package cn.star.retroiris;
 import cn.star.retroiris.config.CompatGuard;
 import cn.star.retroiris.config.RetroIrisConfig;
 import cn.star.retroiris.mixin.RetroIrisMixinPlugin;
+import cn.star.retroiris.sodium.perf.SolidTrapdoorClientHooks;
 import com.mojang.logging.LogUtils;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -28,6 +29,7 @@ public class RetroIris {
         modEventBus.addListener(RetroIrisConfig::onConfigEvent);
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
+            SolidTrapdoorClientHooks.register(modEventBus);
             modEventBus.addListener(this::onClientSetup);
             if (Boolean.getBoolean("retroiris.auditMixins")) {
                 modEventBus.addListener(this::onLoadComplete);

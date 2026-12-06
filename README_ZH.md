@@ -1,6 +1,8 @@
-[English](README.md) | [简体中文](README_ZH.md)
-
-# RetroIris
+<div align="center">
+  <img src="src/main/resources/icon.png" alt="RetroIris Logo" width="128" />
+  <h1>RetroIris</h1>
+  <p><a href="README.md">English</a> | <a href="README_ZH.md">简体中文</a></p>
+</div>
 
 RetroIris 是一款面向 **Minecraft 1.20.1（Forge）** 的纯客户端渲染增强模组，将新版 Iris 与 Sodium 的性能优化、光影特性及错误修复回移至 **Oculus** 与 **Embeddium**。
 

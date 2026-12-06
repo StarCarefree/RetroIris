@@ -315,6 +315,7 @@ public final class RetroIrisConfig {
         public static BoolOption FRAME_TIME_STATISTICS;
         public static BoolOption FRAME_TIME_IN_F3;
         public static BoolOption TRAPDOOR_BLOCK_OCCLUSION;
+        public static BoolOption SOLID_TRAPDOOR_OPTIMIZATION;
 
         public static BoolOption GL_VIEWPORT_CACHE;
         public static BoolOption ANGULAR_OCCLUSION_CULLING;
@@ -345,7 +346,9 @@ public final class RetroIrisConfig {
             FRAME_TIME_IN_F3 = defineBool(builder, "sodium", "frameTimeInF3", false,
                     "Append frame time percentiles to the F3 debug screen.");
             TRAPDOOR_BLOCK_OCCLUSION = defineBool(builder, "sodium", "trapdoorBlockOcclusion", true,
-                    "Cull hidden narrow faces between adjacent vanilla trapdoors.");
+                    "Cull hidden narrow faces between adjacent standard trapdoors.");
+            SOLID_TRAPDOOR_OPTIMIZATION = defineBool(builder, "sodium", "solidTrapdoorOptimization", true,
+                    "Promote fully opaque standard trapdoors to solid render layer and cull hidden 16x16 faces.");
 
             GL_VIEWPORT_CACHE = defineBool(builder, "sodium", "glViewportCache", true,
                     "Cache GlStateManager._viewport calls with FBO/Oculus invalidation guard.");
