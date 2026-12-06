@@ -203,16 +203,16 @@ public abstract class RenderSectionManagerShadowCullMixin {
                     }
                 } else {
                     if (m0 != 0L) {
-                        listInitialized = retroiris$emitWord(m0, 0, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, false);
+                        listInitialized = retroiris$emitWord(m0, 0, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, regBaseX, regBaseY, regBaseZ, searchDistance, searchDistSq, regionFullyInDist, isDefaultDistFilter, distanceFilter, classifier, false);
                     }
                     if (m1 != 0L) {
-                        listInitialized = retroiris$emitWord(m1, 64, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, false);
+                        listInitialized = retroiris$emitWord(m1, 64, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, regBaseX, regBaseY, regBaseZ, searchDistance, searchDistSq, regionFullyInDist, isDefaultDistFilter, distanceFilter, classifier, false);
                     }
                     if (m2 != 0L) {
-                        listInitialized = retroiris$emitWord(m2, 128, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, false);
+                        listInitialized = retroiris$emitWord(m2, 128, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, regBaseX, regBaseY, regBaseZ, searchDistance, searchDistSq, regionFullyInDist, isDefaultDistFilter, distanceFilter, classifier, false);
                     }
                     if (m3 != 0L) {
-                        retroiris$emitWord(m3, 192, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, false);
+                        retroiris$emitWord(m3, 192, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, regBaseX, regBaseY, regBaseZ, searchDistance, searchDistSq, regionFullyInDist, isDefaultDistFilter, distanceFilter, classifier, false);
                     }
                 }
                 continue;
@@ -264,10 +264,10 @@ public abstract class RenderSectionManagerShadowCullMixin {
                         }
                     } else {
                         if (a != 0L) {
-                            listInitialized = retroiris$emitWord(a, offsetA, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, checkSecFrustum);
+                            listInitialized = retroiris$emitWord(a, offsetA, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, regBaseX, regBaseY, regBaseZ, searchDistance, searchDistSq, regionFullyInDist, isDefaultDistFilter, distanceFilter, classifier, checkSecFrustum);
                         }
                         if (b != 0L) {
-                            listInitialized = retroiris$emitWord(b, offsetB, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, searchDistance, regionFullyInDist, distanceFilter, classifier, checkSecFrustum);
+                            listInitialized = retroiris$emitWord(b, offsetB, sections, renderList, sortedRenderLists, visitor, listInitialized, frame, dxMin, dyMin, dzMin, fracX, fracY, fracZ, regBaseX, regBaseY, regBaseZ, searchDistance, searchDistSq, regionFullyInDist, isDefaultDistFilter, distanceFilter, classifier, checkSecFrustum);
                         }
                     }
                 }
@@ -321,12 +321,18 @@ public abstract class RenderSectionManagerShadowCullMixin {
             float fracX,
             float fracY,
             float fracZ,
+            float regBaseX,
+            float regBaseY,
+            float regBaseZ,
             float searchDistance,
+            float searchDistSq,
             boolean regionFullyInDist,
+            boolean isDefaultDistFilter,
             RenderSectionDistanceFilter distanceFilter,
             ShadowFrustumClassifier classifier,
             boolean checkSectionFrustum
     ) {
+        boolean hasSortedLists = (sortedRenderLists != null);
         while (bits != 0L) {
             int bit = Long.numberOfTrailingZeros(bits);
             bits &= bits - 1L;
@@ -335,23 +341,27 @@ public abstract class RenderSectionManagerShadowCullMixin {
             int lx = idx >>> 5;
             int lz = (idx >>> 2) & 7;
             int ly = idx & 3;
-            int secDxMin = dxMin + (lx << 4);
-            int secDyMin = dyMin + (ly << 4);
-            int secDzMin = dzMin + (lz << 4);
 
             if (!regionFullyInDist) {
+                int secDxMin = dxMin + (lx << 4);
+                int secDyMin = dyMin + (ly << 4);
+                int secDzMin = dzMin + (lz << 4);
                 float sx = retroiris$nearestToZero(secDxMin, secDxMin + 16) - fracX;
                 float sy = retroiris$nearestToZero(secDyMin, secDyMin + 16) - fracY;
                 float sz = retroiris$nearestToZero(secDzMin, secDzMin + 16) - fracZ;
-                if (!distanceFilter.isWithinDistance(sx, sy, sz, searchDistance)) {
+                if (isDefaultDistFilter) {
+                    if ((sx * sx + sz * sz >= searchDistSq) || Math.abs(sy) >= searchDistance) {
+                        continue;
+                    }
+                } else if (!distanceFilter.isWithinDistance(sx, sy, sz, searchDistance)) {
                     continue;
                 }
             }
 
             if (checkSectionFrustum) {
-                float secBaseX = secDxMin - fracX;
-                float secBaseY = secDyMin - fracY;
-                float secBaseZ = secDzMin - fracZ;
+                float secBaseX = regBaseX + (lx << 4);
+                float secBaseY = regBaseY + (ly << 4);
+                float secBaseZ = regBaseZ + (lz << 4);
                 if (!classifier.testBox(
                         secBaseX - RETROIRIS_SECTION_PAD,
                         secBaseY - RETROIRIS_SECTION_PAD,
@@ -369,7 +379,7 @@ public abstract class RenderSectionManagerShadowCullMixin {
                 continue;
             }
             section.setLastVisibleFrame(frame);
-            if (sortedRenderLists != null) {
+            if (hasSortedLists) {
                 if (!listInitialized) {
                     renderList.reset(frame);
                     sortedRenderLists.add(renderList);

@@ -88,6 +88,20 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
                 () -> checkConfig(RetroIrisConfig.IrisPerf.TRANSFORM_PATCHER_CACHE_AND_PARALLEL_LOAD.path()));
         registerGate("iris.perf.TransformPatcherPerfMixin",
                 () -> checkConfig(RetroIrisConfig.IrisPerf.TRANSFORM_PATCHER_CACHE_AND_PARALLEL_LOAD.path()));
+        registerGate("iris.perf.TransformPatcherEarlyDiscardMixin",
+                () -> checkAnyConfig(
+                        RetroIrisConfig.IrisPerf.GLSL_EARLY_DISCARD_OPTIMIZATION.path(),
+                        RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path()));
+        registerGate("iris.perf.IrisChunkProgramOverridesZPrepassMixin",
+                () -> checkConfig(RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path()));
+        registerGate("iris.perf.ShadowRendererTranslucentCullMixin",
+                () -> checkConfig(RetroIrisConfig.IrisPerf.SHADOW_TRANSLUCENT_BACKFACE_CULL.path()));
+        registerGate("sodium.perf.DefaultChunkRendererCutoutAndShadowMixin",
+                () -> checkIrisAndAnyConfig(
+                        RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path(),
+                        RetroIrisConfig.IrisPerf.SHADOW_TRANSLUCENT_BACKFACE_CULL.path()));
+        registerGate("sodium.perf.RenderSectionManagerCutoutPrepassMixin",
+                () -> checkIrisAndConfig(RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path()));
         registerGate("iris.perf.IncludeProcessorThreadSafeMixin",
                 () -> checkConfig(RetroIrisConfig.IrisPerf.TRANSFORM_PATCHER_CACHE_AND_PARALLEL_LOAD.path()));
         registerGate("iris.perf.ProgramSetParallelMixin",

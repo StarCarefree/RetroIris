@@ -288,6 +288,9 @@ public final class RetroIrisConfig {
         public static BoolOption SHADER_PACK_SCREEN_NO_DOUBLE_RENDER;
         public static BoolOption SHADOW_FRUSTUM_FMA;
         public static BoolOption SEGMENTED_BUFFER_ON_DEMAND_SIZE;
+        public static BoolOption GLSL_EARLY_DISCARD_OPTIMIZATION;
+        public static BoolOption CUTOUT_DEPTH_PREPASS;
+        public static BoolOption SHADOW_TRANSLUCENT_BACKFACE_CULL;
 
         private static void init(ForgeConfigSpec.Builder builder) {
             builder.push("irisPerf");
@@ -303,6 +306,12 @@ public final class RetroIrisConfig {
                     "Use hardware FMA acceleration for AdvancedShadowCullingFrustum.");
             SEGMENTED_BUFFER_ON_DEMAND_SIZE = defineBool(builder, "irisPerf", "segmentedBufferOnDemandSize", true,
                     "Allocate SegmentedBufferBuilder buffers using RenderType.bufferSize().");
+            GLSL_EARLY_DISCARD_OPTIMIZATION = defineBool(builder, "irisPerf", "glslEarlyDiscardOptimization", true,
+                    "Hoist safe cutout alpha discard and shadow water vertex discard earlier.");
+            CUTOUT_DEPTH_PREPASS = defineBool(builder, "irisPerf", "cutoutDepthPrepass", true,
+                    "Run a lightweight depth prepass for forward-lit cutout terrain to eliminate overdraw.");
+            SHADOW_TRANSLUCENT_BACKFACE_CULL = defineBool(builder, "irisPerf", "shadowTranslucentBackfaceCull", true,
+                    "Enable hardware backface culling for translucent terrain during standard shadow pass.");
             builder.pop();
         }
     }
