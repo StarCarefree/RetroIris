@@ -61,6 +61,9 @@ public abstract class IrisChunkProgramOverridesZPrepassMixin {
     @Unique
     private GlProgram<IrisChunkShaderInterface> retroiris$cutoutZPrepassProgram;
 
+    @Unique
+    private GlProgram<IrisChunkShaderInterface> retroiris$solidZPrepassProgram;
+
     @Inject(
             method = "createShaders(Lnet/irisshaders/iris/pipeline/SodiumTerrainPipeline;Lme/jellysquid/mods/sodium/client/render/chunk/vertex/format/ChunkVertexType;)V",
             at = @At("RETURN"),
@@ -72,9 +75,19 @@ public abstract class IrisChunkProgramOverridesZPrepassMixin {
             CallbackInfo ci
     ) {
         this.retroiris$disposePrepassProgram();
-        if (!RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.get() || pipeline == null) {
+        if (pipeline == null) {
             return;
         }
+        if (RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.get()) {
+            this.retroiris$tryCreateCutoutPrepass(pipeline, vertexType);
+        }
+        if (RetroIrisConfig.IrisPerf.SOLID_DEPTH_PREPASS.get()) {
+            this.retroiris$tryCreateSolidPrepass(pipeline, vertexType);
+        }
+    }
+
+    @Unique
+    private void retroiris$tryCreateCutoutPrepass(SodiumTerrainPipeline pipeline, ChunkVertexType vertexType) {
         if (this.programs.get(IrisTerrainPass.GBUFFER_CUTOUT) == null) {
             return;
         }
@@ -100,21 +113,90 @@ public abstract class IrisChunkProgramOverridesZPrepassMixin {
             return;
         }
 
+        GlProgram<IrisChunkShaderInterface> linked = this.retroiris$linkZPrepassProgram(
+                IrisTerrainPass.GBUFFER_CUTOUT,
+                pipeline,
+                vertexType,
+                blendOverride,
+                prepassFragSrc,
+                "iris_terrain_cutout_zprepass",
+                "chunk_shader_for_iris_cutout_zprepass",
+                "cutout"
+        );
+        if (linked != null) {
+            this.retroiris$cutoutZPrepassProgram = linked;
+            RenderPassOptState.setAvailablePrepass(linked);
+        }
+    }
+
+    @Unique
+    private void retroiris$tryCreateSolidPrepass(SodiumTerrainPipeline pipeline, ChunkVertexType vertexType) {
+        if (this.programs.get(IrisTerrainPass.GBUFFER_SOLID) == null) {
+            return;
+        }
+        if (pipeline.getTerrainSolidGeometryShaderSource().isPresent()
+                || pipeline.getTerrainSolidTessControlShaderSource().isPresent()
+                || pipeline.getTerrainSolidTessEvalShaderSource().isPresent()) {
+            return;
+        }
+        BlendModeOverride blendOverride = this.getBlendOverride(IrisTerrainPass.GBUFFER_SOLID, pipeline);
+        if (blendOverride != null && blendOverride != BlendModeOverride.OFF) {
+            return;
+        }
+        List<BufferBlendOverride> bufferOverrides = this.getBufferBlendOverride(IrisTerrainPass.GBUFFER_SOLID, pipeline);
+        if (bufferOverrides != null && !bufferOverrides.isEmpty()) {
+            return;
+        }
+
+        String vertSrc = pipeline.getTerrainSolidVertexShaderSource().orElse(null);
+        String fragSrc = pipeline.getTerrainSolidFragmentShaderSource().orElse(null);
+        String prepassFragSrc = GlslEarlyDiscardOptimizer.buildSolidZPrepassFragment(vertSrc, fragSrc);
+        if (prepassFragSrc == null) {
+            return;
+        }
+
+        GlProgram<IrisChunkShaderInterface> linked = this.retroiris$linkZPrepassProgram(
+                IrisTerrainPass.GBUFFER_SOLID,
+                pipeline,
+                vertexType,
+                blendOverride,
+                prepassFragSrc,
+                "iris_terrain_solid_zprepass",
+                "chunk_shader_for_iris_solid_zprepass",
+                "solid"
+        );
+        if (linked != null) {
+            this.retroiris$solidZPrepassProgram = linked;
+            RenderPassOptState.setAvailableSolidPrepass(linked);
+        }
+    }
+
+    @Unique
+    private GlProgram<IrisChunkShaderInterface> retroiris$linkZPrepassProgram(
+            IrisTerrainPass terrainPass,
+            SodiumTerrainPipeline pipeline,
+            ChunkVertexType vertexType,
+            BlendModeOverride blendOverride,
+            String prepassFragSrc,
+            String fragId,
+            String programId,
+            String label
+    ) {
         GlShader vert = null;
         GlShader frag = null;
         try {
-            vert = this.createVertexShader(IrisTerrainPass.GBUFFER_CUTOUT, pipeline);
+            vert = this.createVertexShader(terrainPass, pipeline);
             if (vert == null) {
-                return;
+                return null;
             }
             frag = new GlShader(
                     ShaderType.FRAGMENT,
-                    new ResourceLocation("sodium", "iris_terrain_cutout_zprepass"),
+                    new ResourceLocation("sodium", fragId),
                     prepassFragSrc
             );
-            float alphaRef = this.getAlphaReference(IrisTerrainPass.GBUFFER_CUTOUT, pipeline);
-            GlProgram<IrisChunkShaderInterface> linked = GlProgram
-                    .builder(new ResourceLocation("sodium", "chunk_shader_for_iris_cutout_zprepass"))
+            float alphaRef = this.getAlphaReference(terrainPass, pipeline);
+            return GlProgram
+                    .builder(new ResourceLocation("sodium", programId))
                     .attachShader(vert)
                     .attachShader(frag)
                     .bindAttribute("a_PosId", 1)
@@ -132,7 +214,7 @@ public abstract class IrisChunkProgramOverridesZPrepassMixin {
                             pipeline,
                             new ChunkShaderOptions(
                                     ChunkFogMode.SMOOTH,
-                                    IrisTerrainPass.GBUFFER_CUTOUT.toTerrainPass(),
+                                    terrainPass.toTerrainPass(),
                                     vertexType
                             ),
                             false,
@@ -142,11 +224,9 @@ public abstract class IrisChunkProgramOverridesZPrepassMixin {
                             alphaRef,
                             pipeline.getCustomUniforms()
                     ));
-            this.retroiris$cutoutZPrepassProgram = linked;
-            RenderPassOptState.setAvailablePrepass(linked);
         } catch (Throwable t) {
-            RETROIRIS_LOGGER.warn("[RetroIris] Failed to compile cutout Z-prepass shader, falling back: {}", t.getMessage());
-            this.retroiris$disposePrepassProgram();
+            RETROIRIS_LOGGER.warn("[RetroIris] Failed to compile {} Z-prepass shader, falling back: {}", label, t.getMessage());
+            return null;
         } finally {
             if (vert != null) {
                 vert.delete();
@@ -167,14 +247,15 @@ public abstract class IrisChunkProgramOverridesZPrepassMixin {
             TerrainRenderPass pass,
             ChunkVertexType vertexType
     ) {
-        if (this.retroiris$cutoutZPrepassProgram == null
-                || RenderPassOptState.getPrepassPhase() != RenderPassOptState.PrepassPhase.DEPTH_PREPASS
+        if (RenderPassOptState.getPrepassPhase() != RenderPassOptState.PrepassPhase.DEPTH_PREPASS
                 || IrisShadowStateBridge.isShadowPassActive()
-                || !pass.supportsFragmentDiscard()
                 || pass.isReverseOrder()) {
             return original;
         }
-        return this.retroiris$cutoutZPrepassProgram;
+        if (pass.supportsFragmentDiscard()) {
+            return this.retroiris$cutoutZPrepassProgram != null ? this.retroiris$cutoutZPrepassProgram : original;
+        }
+        return this.retroiris$solidZPrepassProgram != null ? this.retroiris$solidZPrepassProgram : original;
     }
 
     @Inject(method = "deleteShaders()V", at = @At("HEAD"), remap = false)
@@ -184,11 +265,17 @@ public abstract class IrisChunkProgramOverridesZPrepassMixin {
 
     @Unique
     private void retroiris$disposePrepassProgram() {
-        GlProgram<IrisChunkShaderInterface> existing = this.retroiris$cutoutZPrepassProgram;
-        if (existing != null) {
+        GlProgram<IrisChunkShaderInterface> existingCutout = this.retroiris$cutoutZPrepassProgram;
+        if (existingCutout != null) {
             this.retroiris$cutoutZPrepassProgram = null;
-            RenderPassOptState.clearAvailablePrepass(existing);
-            existing.delete();
+            RenderPassOptState.clearAvailablePrepass(existingCutout);
+            existingCutout.delete();
+        }
+        GlProgram<IrisChunkShaderInterface> existingSolid = this.retroiris$solidZPrepassProgram;
+        if (existingSolid != null) {
+            this.retroiris$solidZPrepassProgram = null;
+            RenderPassOptState.clearAvailableSolidPrepass(existingSolid);
+            existingSolid.delete();
         }
     }
 }

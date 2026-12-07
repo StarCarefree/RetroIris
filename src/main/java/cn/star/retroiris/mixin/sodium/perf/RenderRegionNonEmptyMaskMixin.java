@@ -1,6 +1,7 @@
 package cn.star.retroiris.mixin.sodium.perf;
 
 import cn.star.retroiris.sodium.perf.ShadowRegionMaskAccess;
+import cn.star.retroiris.sodium.perf.ShadowRegionMaskVersion;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSection;
 import me.jellysquid.mods.sodium.client.render.chunk.region.RenderRegion;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,18 +28,38 @@ public abstract class RenderRegionNonEmptyMaskMixin implements ShadowRegionMaskA
     public void retroiris$setNonEmptyBit(int sectionIndex, boolean nonEmpty) {
         long bit = 1L << (sectionIndex & 63);
         switch (sectionIndex >>> 6) {
-            case 0 -> this.retroiris$nonEmptyMask0 = nonEmpty
-                    ? (this.retroiris$nonEmptyMask0 | bit)
-                    : (this.retroiris$nonEmptyMask0 & ~bit);
-            case 1 -> this.retroiris$nonEmptyMask1 = nonEmpty
-                    ? (this.retroiris$nonEmptyMask1 | bit)
-                    : (this.retroiris$nonEmptyMask1 & ~bit);
-            case 2 -> this.retroiris$nonEmptyMask2 = nonEmpty
-                    ? (this.retroiris$nonEmptyMask2 | bit)
-                    : (this.retroiris$nonEmptyMask2 & ~bit);
-            case 3 -> this.retroiris$nonEmptyMask3 = nonEmpty
-                    ? (this.retroiris$nonEmptyMask3 | bit)
-                    : (this.retroiris$nonEmptyMask3 & ~bit);
+            case 0 -> {
+                long prev = this.retroiris$nonEmptyMask0;
+                long next = nonEmpty ? (prev | bit) : (prev & ~bit);
+                if (next != prev) {
+                    this.retroiris$nonEmptyMask0 = next;
+                    ShadowRegionMaskVersion.bump();
+                }
+            }
+            case 1 -> {
+                long prev = this.retroiris$nonEmptyMask1;
+                long next = nonEmpty ? (prev | bit) : (prev & ~bit);
+                if (next != prev) {
+                    this.retroiris$nonEmptyMask1 = next;
+                    ShadowRegionMaskVersion.bump();
+                }
+            }
+            case 2 -> {
+                long prev = this.retroiris$nonEmptyMask2;
+                long next = nonEmpty ? (prev | bit) : (prev & ~bit);
+                if (next != prev) {
+                    this.retroiris$nonEmptyMask2 = next;
+                    ShadowRegionMaskVersion.bump();
+                }
+            }
+            case 3 -> {
+                long prev = this.retroiris$nonEmptyMask3;
+                long next = nonEmpty ? (prev | bit) : (prev & ~bit);
+                if (next != prev) {
+                    this.retroiris$nonEmptyMask3 = next;
+                    ShadowRegionMaskVersion.bump();
+                }
+            }
             default -> {
             }
         }
@@ -75,10 +96,12 @@ public abstract class RenderRegionNonEmptyMaskMixin implements ShadowRegionMaskA
     @Inject(method = "addSection(Lme/jellysquid/mods/sodium/client/render/chunk/RenderSection;)V", at = @At("TAIL"), remap = false)
     private void retroiris$onAddSectionMask(RenderSection section, CallbackInfo ci) {
         this.retroiris$setNonEmptyBit(section.getSectionIndex(), section.getFlags() != 0);
+        ShadowRegionMaskVersion.bump();
     }
 
     @Inject(method = "removeSection(Lme/jellysquid/mods/sodium/client/render/chunk/RenderSection;)V", at = @At("TAIL"), remap = false)
     private void retroiris$onRemoveSectionMask(RenderSection section, CallbackInfo ci) {
         this.retroiris$setNonEmptyBit(section.getSectionIndex(), false);
+        ShadowRegionMaskVersion.bump();
     }
 }

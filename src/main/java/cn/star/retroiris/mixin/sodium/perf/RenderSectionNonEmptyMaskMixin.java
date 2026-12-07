@@ -1,6 +1,7 @@
 package cn.star.retroiris.mixin.sodium.perf;
 
 import cn.star.retroiris.sodium.perf.ShadowRegionMaskAccess;
+import cn.star.retroiris.sodium.perf.ShadowRegionMaskVersion;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSection;
 import me.jellysquid.mods.sodium.client.render.chunk.data.BuiltSectionInfo;
 import me.jellysquid.mods.sodium.client.render.chunk.region.RenderRegion;
@@ -29,6 +30,7 @@ public abstract class RenderSectionNonEmptyMaskMixin {
         if (this.region instanceof ShadowRegionMaskAccess mask) {
             mask.retroiris$setNonEmptyBit(this.sectionIndex, this.flags != 0);
         }
+        ShadowRegionMaskVersion.bump();
     }
 
     @Inject(method = "delete()V", at = @At("TAIL"), remap = false)
@@ -36,5 +38,6 @@ public abstract class RenderSectionNonEmptyMaskMixin {
         if (this.region instanceof ShadowRegionMaskAccess mask) {
             mask.retroiris$setNonEmptyBit(this.sectionIndex, false);
         }
+        ShadowRegionMaskVersion.bump();
     }
 }

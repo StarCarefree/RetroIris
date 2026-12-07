@@ -37,13 +37,18 @@ public abstract class RenderSectionManagerCutoutPrepassMixin {
             CameraTransform camera,
             Operation<Void> original
     ) {
-        if (!RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.get()
-                || !CompatGuard.isIrisPresent()
+        if (!CompatGuard.isIrisPresent()
                 || IrisShadowStateBridge.isShadowPassActive()
-                || !pass.supportsFragmentDiscard()
                 || pass.isReverseOrder()
-                || RenderPassOptState.getAvailablePrepass() == null
                 || RenderPassOptState.getPrepassPhase() != RenderPassOptState.PrepassPhase.NONE) {
+            original.call(instance, matrices, commandList, renderLists, pass, camera);
+            return;
+        }
+
+        boolean usePrepass = pass.supportsFragmentDiscard()
+                ? (RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.get() && RenderPassOptState.getAvailablePrepass() != null)
+                : (RetroIrisConfig.IrisPerf.SOLID_DEPTH_PREPASS.get() && RenderPassOptState.getAvailableSolidPrepass() != null);
+        if (!usePrepass) {
             original.call(instance, matrices, commandList, renderLists, pass, camera);
             return;
         }

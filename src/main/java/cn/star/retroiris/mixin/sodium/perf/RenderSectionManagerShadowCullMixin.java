@@ -4,6 +4,7 @@ import cn.star.retroiris.config.CompatGuard;
 import cn.star.retroiris.config.RetroIrisConfig;
 import cn.star.retroiris.iris.perf.ShadowFrustumClassifier;
 import cn.star.retroiris.sodium.perf.ShadowRegionMaskAccess;
+import cn.star.retroiris.sodium.perf.ShadowRegionMaskVersion;
 import cn.star.retroiris.sodium.upload.IrisShadowStateBridge;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceOpenHashMap;
@@ -27,6 +28,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.lang.reflect.Field;
+import java.util.IdentityHashMap;
 import java.util.Map;
 
 @Mixin(value = RenderSectionManager.class, priority = 1100)
@@ -54,6 +56,35 @@ public abstract class RenderSectionManagerShadowCullMixin {
 
     @Unique
     private static RenderSectionDistanceFilter retroiris$cachedDistanceFilter;
+
+    @Unique
+    private final ShadowFrustumClassifier.Snapshot retroiris$cachedShadowFrustum = new ShadowFrustumClassifier.Snapshot();
+    @Unique
+    private boolean retroiris$shadowCacheValid;
+    @Unique
+    private int retroiris$cachedCamIntX;
+    @Unique
+    private int retroiris$cachedCamIntY;
+    @Unique
+    private int retroiris$cachedCamIntZ;
+    @Unique
+    private int retroiris$cachedCamFracXBits;
+    @Unique
+    private int retroiris$cachedCamFracYBits;
+    @Unique
+    private int retroiris$cachedCamFracZBits;
+    @Unique
+    private int retroiris$cachedSearchDistBits;
+    @Unique
+    private RenderSectionDistanceFilter retroiris$cachedDistFilterRef;
+    @Unique
+    private int retroiris$cachedRegionCount;
+    @Unique
+    private long retroiris$cachedMaskVersion;
+    @Unique
+    private final IdentityHashMap<RenderRegion, ChunkRenderList> retroiris$shadowListPool = new IdentityHashMap<>();
+    @Unique
+    private final ObjectArrayList<ChunkRenderList> retroiris$cachedShadowRenderLists = new ObjectArrayList<>();
 
     @Inject(method = "checkTranslucencyChange()V", at = @At("HEAD"), cancellable = true, remap = false)
     private void retroiris$skipShadowTranslucencyCheck(CallbackInfo ci) {
@@ -136,6 +167,31 @@ public abstract class RenderSectionManagerShadowCullMixin {
         float fracZ = transform.fracZ;
         float regionBoundDist = searchDistance + 16.0f;
 
+        boolean canCache = sortedRenderLists != null && classifier.canCacheExactKey();
+        int fracXBits = Float.floatToRawIntBits(fracX);
+        int fracYBits = Float.floatToRawIntBits(fracY);
+        int fracZBits = Float.floatToRawIntBits(fracZ);
+        int searchDistBits = Float.floatToRawIntBits(searchDistance);
+        int regionCount = regionMap.size();
+        long maskVersion = ShadowRegionMaskVersion.get();
+
+        if (canCache
+                && this.retroiris$shadowCacheValid
+                && this.retroiris$cachedCamIntX == transform.intX
+                && this.retroiris$cachedCamIntY == transform.intY
+                && this.retroiris$cachedCamIntZ == transform.intZ
+                && this.retroiris$cachedCamFracXBits == fracXBits
+                && this.retroiris$cachedCamFracYBits == fracYBits
+                && this.retroiris$cachedCamFracZBits == fracZBits
+                && this.retroiris$cachedSearchDistBits == searchDistBits
+                && this.retroiris$cachedDistFilterRef == distanceFilter
+                && this.retroiris$cachedRegionCount == regionCount
+                && this.retroiris$cachedMaskVersion == maskVersion
+                && classifier.matchesSnapshot(this.retroiris$cachedShadowFrustum)) {
+            sortedRenderLists.addAll(this.retroiris$cachedShadowRenderLists);
+            return;
+        }
+
         for (RenderRegion region : regionMap.values()) {
             if (region == null || region.isEmpty()) {
                 continue;
@@ -184,7 +240,10 @@ public abstract class RenderSectionManagerShadowCullMixin {
             long m2 = maskAccess.retroiris$getNonEmptyMask2();
             long m3 = maskAccess.retroiris$getNonEmptyMask3();
             RenderSection[] sections = ((RenderRegionSectionsAccessor) region).retroiris$getSections();
-            ChunkRenderList renderList = region.getRenderList();
+            // 池化阴影 ChunkRenderList 与主画面 region.getRenderList() 隔离，防止相互踩踏及每帧分配
+            ChunkRenderList renderList = canCache
+                    ? this.retroiris$shadowListPool.computeIfAbsent(region, ChunkRenderList::new)
+                    : region.getRenderList();
             boolean listInitialized = false;
 
             if (regionClass == ShadowFrustumClassifier.INSIDE) {
@@ -273,6 +332,35 @@ public abstract class RenderSectionManagerShadowCullMixin {
                 }
             }
         }
+
+        if (canCache) {
+            this.retroiris$cachedShadowRenderLists.clear();
+            this.retroiris$cachedShadowRenderLists.addAll(sortedRenderLists);
+            this.retroiris$cachedCamIntX = transform.intX;
+            this.retroiris$cachedCamIntY = transform.intY;
+            this.retroiris$cachedCamIntZ = transform.intZ;
+            this.retroiris$cachedCamFracXBits = fracXBits;
+            this.retroiris$cachedCamFracYBits = fracYBits;
+            this.retroiris$cachedCamFracZBits = fracZBits;
+            this.retroiris$cachedSearchDistBits = searchDistBits;
+            this.retroiris$cachedDistFilterRef = distanceFilter;
+            this.retroiris$cachedRegionCount = regionCount;
+            this.retroiris$cachedMaskVersion = maskVersion;
+            classifier.copyToSnapshot(this.retroiris$cachedShadowFrustum);
+            this.retroiris$shadowCacheValid = true;
+            if (this.retroiris$shadowListPool.size() > regionCount + 32) {
+                this.retroiris$shadowListPool.keySet().removeIf(r -> r == null || r.isEmpty());
+            }
+        } else {
+            this.retroiris$shadowCacheValid = false;
+        }
+    }
+
+    @Inject(method = "destroy()V", at = @At("HEAD"), remap = false)
+    private void retroiris$clearShadowListCacheOnDestroy(CallbackInfo ci) {
+        this.retroiris$shadowCacheValid = false;
+        this.retroiris$cachedShadowRenderLists.clear();
+        this.retroiris$shadowListPool.clear();
     }
 
     @Unique

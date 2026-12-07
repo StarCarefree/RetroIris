@@ -336,4 +336,130 @@ class GlslEarlyDiscardOptimizerTest {
         assertNotNull(outPrepass);
         assertTrue(outPrepass.contains("if (albedo.a < 0.1f) { discard; }"));
     }
+
+    @Test
+    void buildsSolidZPrepassAndRespectsSafetyGuards() {
+        String vert = bslTerrainVertex();
+        String safeSolidFrag = """
+                #version 330 compatibility
+                #extension GL_ARB_shader_texture_lod : enable
+                uniform sampler2D gtexture;
+                uniform sampler2DShadow shadowtex0;
+                in vec2 texCoord;
+                out vec4 iris_FragData0;
+                void main() {
+                    vec4 albedo = texture2D(gtexture, texCoord);
+                    float s = texture(shadowtex0, vec3(0.5)).r;
+                    iris_FragData0 = vec4(albedo.rgb * s, 1.0);
+                }
+                """;
+        String solidPrepass = GlslEarlyDiscardOptimizer.buildSolidZPrepassFragment(vert, safeSolidFrag);
+        assertNotNull(solidPrepass);
+        assertTrue(solidPrepass.contains("#version 330 compatibility"));
+        assertTrue(solidPrepass.contains("#extension GL_ARB_shader_texture_lod : enable"));
+        assertTrue(solidPrepass.contains("void main() {}"));
+        assertFalse(solidPrepass.contains("shadowtex0"));
+
+        Map<PatchShaderType, String> solidInput = new EnumMap<>(PatchShaderType.class);
+        solidInput.put(PatchShaderType.VERTEX, vert);
+        solidInput.put(PatchShaderType.FRAGMENT, safeSolidFrag);
+        Map<PatchShaderType, String> solidOpt = GlslEarlyDiscardOptimizer.optimizeSodiumShaders(
+                "gbuffers_terrain", solidInput, net.irisshaders.iris.gl.blending.AlphaTest.ALWAYS,
+                false, false, true, false
+        );
+        assertTrue(solidOpt.get(PatchShaderType.VERTEX).contains("invariant gl_Position;"));
+
+        // gbuffers_water 不得走 solid prepass
+        Map<PatchShaderType, String> waterOpt = GlslEarlyDiscardOptimizer.optimizeSodiumShaders(
+                "gbuffers_water", solidInput, net.irisshaders.iris.gl.blending.AlphaTest.ALWAYS,
+                false, false, true, false
+        );
+        assertSame(solidInput, waterOpt);
+
+        // 含 discard / gl_FragDepth / imageStore / 无 shadowtex 必须返回 null
+        assertNull(GlslEarlyDiscardOptimizer.buildSolidZPrepassFragment(vert,
+                safeSolidFrag.replace("float s =", "if (albedo.a < 0.1) discard;\nfloat s =")));
+        assertNull(GlslEarlyDiscardOptimizer.buildSolidZPrepassFragment(vert,
+                safeSolidFrag.replace("float s =", "gl_FragDepth = 0.5;\nfloat s =")));
+        assertNull(GlslEarlyDiscardOptimizer.buildSolidZPrepassFragment(vert,
+                safeSolidFrag.replace("float s =", "imageStore(voxelimg, ivec3(0), uvec4(1));\nfloat s =")));
+        assertNull(GlslEarlyDiscardOptimizer.buildSolidZPrepassFragment(vert,
+                safeSolidFrag.replace("uniform sampler2DShadow shadowtex0;\n", "").replace("texture(shadowtex0, vec3(0.5)).r", "1.0")));
+    }
+
+    @Test
+    void guardsZeroContributionSkyReflectionInWaterAndTranslucentShaders() {
+        String bslWaterOverworld = """
+                #version 330 compatibility
+                uniform int isEyeInWater;
+                uniform vec3 cameraPosition;
+                in vec2 lmCoord;
+                out vec4 iris_FragData0;
+                vec3 GetSkyColor(vec3 pos, bool ref) { return pos; }
+                vec4 DrawCloudVolumetric(vec3 vp, vec3 cp, float z, float d, vec3 lc, vec3 ac, inout float len, bool fade) {
+                    len = 1.0f;
+                    return vec4(vp, 0.5f);
+                }
+                vec3 GetReflectedCameraPos(vec3 wp, vec3 n) { return wp + n; }
+                void main() {
+                    vec2 lightmap = clamp(lmCoord, vec2(0.0f), vec2(1.0f));
+                    vec4 albedo = vec4(1.0f);
+                    vec4 reflection = vec4(0.0f);
+                    vec3 skyReflection = vec3(0.0f);
+                    vec3 viewPos = vec3(0.0f, 0.0f, -4.0f);
+                    vec3 newNormal = vec3(0.0f, 1.0f, 0.0f);
+                    vec3 worldPos = vec3(0.0f);
+                    vec3 lightCol = vec3(1.0f);
+                    vec3 ambientCol = vec3(0.2f);
+                    float dither = 0.5f;
+                    if (reflection.a < 1.0f) {
+                        vec3 skyRefPos = reflect(normalize(viewPos), newNormal);
+                        skyReflection = GetSkyColor(skyRefPos, true);
+                        vec3 cameraPos = GetReflectedCameraPos(worldPos, newNormal);
+                        float cloudViewLength = 0.0f;
+                        vec4 cloud = DrawCloudVolumetric(skyRefPos * 8192.0f, cameraPos, 1.0f, dither, lightCol, ambientCol, cloudViewLength, true);
+                        skyReflection = mix(skyReflection, cloud.rgb, cloud.a);
+                        float waterSkyOcclusion = lightmap.y;
+                        waterSkyOcclusion = clamp(1.0f - (1.0f - waterSkyOcclusion) * 2.0f, 0.0f, 1.0f);
+                        waterSkyOcclusion *= waterSkyOcclusion;
+                        skyReflection *= waterSkyOcclusion;
+                        skyReflection *= clamp(1.0f - isEyeInWater, 0.0f, 1.0f);
+                    }
+                    iris_FragData0 = vec4(skyReflection, albedo.a);
+                }
+                """;
+        String guarded = GlslEarlyDiscardOptimizer.guardZeroContributionSkyReflection("gbuffers_water", bslWaterOverworld);
+        assertNotNull(guarded);
+        assertTrue(guarded.contains(GlslEarlyDiscardOptimizer.WATER_REFLECTION_GUARD_MARKER));
+        assertTrue(guarded.contains("if (reflection.a < 1.0 && lightmap.y > 0.0 && isEyeInWater < 1.0) {"));
+        assertNull(GlslEarlyDiscardOptimizer.guardZeroContributionSkyReflection("gbuffers_water", guarded),
+                "Guard pass must be idempotent");
+
+        // Nether 场景仅乘以 isEyeInWater，不依赖 lightmap.y，绝不可错误注入 lightmap.y > 0.0
+        String bslWaterNether = bslWaterOverworld
+                .replace("float waterSkyOcclusion = lightmap.y;", "")
+                .replace("waterSkyOcclusion = clamp(1.0f - (1.0f - waterSkyOcclusion) * 2.0f, 0.0f, 1.0f);", "")
+                .replace("waterSkyOcclusion *= waterSkyOcclusion;", "")
+                .replace("skyReflection *= waterSkyOcclusion;", "");
+        String guardedNether = GlslEarlyDiscardOptimizer.guardZeroContributionSkyReflection("gbuffers_water", bslWaterNether);
+        assertNotNull(guardedNether);
+        assertTrue(guardedNether.contains("if (reflection.a < 1.0 && isEyeInWater < 1.0) {"));
+        assertFalse(guardedNether.contains("lightmap.y > 0.0"));
+
+        // 块内写入外部变量时必须拒绝
+        String externalWrite = bslWaterOverworld.replace("vec4 cloud = DrawCloudVolumetric", "albedo.r = 0.5f;\n        vec4 cloud = DrawCloudVolumetric");
+        assertNull(GlslEarlyDiscardOptimizer.guardZeroContributionSkyReflection("gbuffers_water", externalWrite));
+
+        // 传入未知函数（可能含 out 参数）或已知 out 参数为外部变量时必须拒绝
+        String outParamLeak = bslWaterOverworld.replace(
+                "inout float len", "inout float len"
+        ).replace(
+                "cloudViewLength, true);", "albedo.r, true);"
+        );
+        assertNull(GlslEarlyDiscardOptimizer.guardZeroContributionSkyReflection("gbuffers_water", outParamLeak));
+
+        // 非水/半透明 shader 不改写
+        assertNull(GlslEarlyDiscardOptimizer.guardZeroContributionSkyReflection("gbuffers_terrain", bslWaterOverworld));
+        assertNull(GlslEarlyDiscardOptimizer.guardZeroContributionSkyReflection("shadow", bslWaterOverworld));
+    }
 }

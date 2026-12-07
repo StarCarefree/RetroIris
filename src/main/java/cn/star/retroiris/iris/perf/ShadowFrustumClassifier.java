@@ -34,6 +34,7 @@ public final class ShadowFrustumClassifier {
     private final float[] planeNegW = new float[MAX_PLANES];
 
     private int mode;
+    private Object frustumObj;
     private Frustum frustum;
     private int planeCount;
     private boolean hasBoxCuller;
@@ -43,16 +44,21 @@ public final class ShadowFrustumClassifier {
 
     public void prepare(Frustum frustum) {
         this.frustum = frustum;
+        prepareObject(frustum);
+    }
+
+    void prepareObject(Object frustumObj) {
+        this.frustumObj = frustumObj;
         this.planeCount = 0;
         this.hasBoxCuller = false;
         this.hasDistCuller = false;
 
-        if (frustum instanceof CullEverythingFrustum) {
+        if (frustumObj instanceof CullEverythingFrustum) {
             this.mode = MODE_CULL_ALL;
-        } else if (frustum instanceof NonCullingFrustum) {
+        } else if (frustumObj instanceof NonCullingFrustum) {
             this.mode = MODE_NON_CULLING;
-        } else if (frustum instanceof BoxCullingFrustum) {
-            BoxCuller box = ((BoxCullingFrustumAccessor) frustum).retroiris$getBoxCuller();
+        } else if (frustumObj instanceof BoxCullingFrustum) {
+            BoxCuller box = ((BoxCullingFrustumAccessor) frustumObj).retroiris$getBoxCuller();
             if (box != null) {
                 this.mode = MODE_BOX_ONLY;
                 this.hasBoxCuller = true;
@@ -60,9 +66,9 @@ public final class ShadowFrustumClassifier {
             } else {
                 this.mode = MODE_FALLBACK;
             }
-        } else if (frustum instanceof ReversedAdvancedShadowCullingFrustum) {
+        } else if (frustumObj instanceof ReversedAdvancedShadowCullingFrustum) {
             // Reversed 继承自 Advanced，必须先于 Advanced 分支匹配
-            AdvancedShadowCullingFrustumAccessor adv = (AdvancedShadowCullingFrustumAccessor) frustum;
+            AdvancedShadowCullingFrustumAccessor adv = (AdvancedShadowCullingFrustumAccessor) frustumObj;
             this.mode = MODE_REVERSED_ADVANCED;
             if (!loadPlanes(adv.retroiris$getPlanes(), adv.retroiris$getPlaneCount())) {
                 return;
@@ -72,13 +78,13 @@ public final class ShadowFrustumClassifier {
                 this.hasBoxCuller = true;
                 this.boxMaxDist = ((BoxCullerAccessor) box).retroiris$getMaxDistance();
             }
-            BoxCuller dist = ((ReversedShadowFrustumAccessor) frustum).retroiris$getDistanceCuller();
+            BoxCuller dist = ((ReversedShadowFrustumAccessor) frustumObj).retroiris$getDistanceCuller();
             if (dist != null) {
                 this.hasDistCuller = true;
                 this.distMaxDist = ((BoxCullerAccessor) dist).retroiris$getMaxDistance();
             }
-        } else if (frustum instanceof AdvancedShadowCullingFrustum) {
-            AdvancedShadowCullingFrustumAccessor adv = (AdvancedShadowCullingFrustumAccessor) frustum;
+        } else if (frustumObj instanceof AdvancedShadowCullingFrustum) {
+            AdvancedShadowCullingFrustumAccessor adv = (AdvancedShadowCullingFrustumAccessor) frustumObj;
             this.mode = MODE_ADVANCED;
             if (!loadPlanes(adv.retroiris$getPlanes(), adv.retroiris$getPlaneCount())) {
                 return;
@@ -117,6 +123,64 @@ public final class ShadowFrustumClassifier {
 
     public boolean isCullEverything() {
         return this.mode == MODE_CULL_ALL;
+    }
+
+    public boolean canCacheExactKey() {
+        return this.mode != MODE_FALLBACK;
+    }
+
+    public boolean matchesSnapshot(Snapshot snapshot) {
+        if (snapshot == null
+                || !this.canCacheExactKey()
+                || snapshot.mode != this.mode
+                || snapshot.planeCount != this.planeCount
+                || snapshot.hasBoxCuller != this.hasBoxCuller
+                || snapshot.hasDistCuller != this.hasDistCuller) {
+            return false;
+        }
+        if (this.hasBoxCuller && snapshot.boxMaxDistBits != Double.doubleToRawLongBits(this.boxMaxDist)) {
+            return false;
+        }
+        if (this.hasDistCuller && snapshot.distMaxDistBits != Double.doubleToRawLongBits(this.distMaxDist)) {
+            return false;
+        }
+        for (int i = 0; i < this.planeCount; i++) {
+            if (snapshot.planeXBits[i] != Float.floatToRawIntBits(this.planeX[i])
+                    || snapshot.planeYBits[i] != Float.floatToRawIntBits(this.planeY[i])
+                    || snapshot.planeZBits[i] != Float.floatToRawIntBits(this.planeZ[i])
+                    || snapshot.planeNegWBits[i] != Float.floatToRawIntBits(this.planeNegW[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public void copyToSnapshot(Snapshot snapshot) {
+        snapshot.mode = this.mode;
+        snapshot.planeCount = this.planeCount;
+        snapshot.hasBoxCuller = this.hasBoxCuller;
+        snapshot.boxMaxDistBits = this.hasBoxCuller ? Double.doubleToRawLongBits(this.boxMaxDist) : 0L;
+        snapshot.hasDistCuller = this.hasDistCuller;
+        snapshot.distMaxDistBits = this.hasDistCuller ? Double.doubleToRawLongBits(this.distMaxDist) : 0L;
+        for (int i = 0; i < this.planeCount; i++) {
+            snapshot.planeXBits[i] = Float.floatToRawIntBits(this.planeX[i]);
+            snapshot.planeYBits[i] = Float.floatToRawIntBits(this.planeY[i]);
+            snapshot.planeZBits[i] = Float.floatToRawIntBits(this.planeZ[i]);
+            snapshot.planeNegWBits[i] = Float.floatToRawIntBits(this.planeNegW[i]);
+        }
+    }
+
+    public static final class Snapshot {
+        private int mode = -1;
+        private int planeCount;
+        private boolean hasBoxCuller;
+        private long boxMaxDistBits;
+        private boolean hasDistCuller;
+        private long distMaxDistBits;
+        private final int[] planeXBits = new int[MAX_PLANES];
+        private final int[] planeYBits = new int[MAX_PLANES];
+        private final int[] planeZBits = new int[MAX_PLANES];
+        private final int[] planeNegWBits = new int[MAX_PLANES];
     }
 
     public int classifyBox(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {

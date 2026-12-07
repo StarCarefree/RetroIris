@@ -91,17 +91,24 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
         registerGate("iris.perf.TransformPatcherEarlyDiscardMixin",
                 () -> checkAnyConfig(
                         RetroIrisConfig.IrisPerf.GLSL_EARLY_DISCARD_OPTIMIZATION.path(),
-                        RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path()));
+                        RetroIrisConfig.IrisPerf.GLSL_TRANSLUCENT_REFLECTION_EARLY_OUT.path(),
+                        RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path(),
+                        RetroIrisConfig.IrisPerf.SOLID_DEPTH_PREPASS.path()));
         registerGate("iris.perf.IrisChunkProgramOverridesZPrepassMixin",
-                () -> checkConfig(RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path()));
+                () -> checkAnyConfig(
+                        RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path(),
+                        RetroIrisConfig.IrisPerf.SOLID_DEPTH_PREPASS.path()));
         registerGate("iris.perf.ShadowRendererTranslucentCullMixin",
                 () -> checkConfig(RetroIrisConfig.IrisPerf.SHADOW_TRANSLUCENT_BACKFACE_CULL.path()));
         registerGate("sodium.perf.DefaultChunkRendererCutoutAndShadowMixin",
                 () -> checkIrisAndAnyConfig(
                         RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path(),
+                        RetroIrisConfig.IrisPerf.SOLID_DEPTH_PREPASS.path(),
                         RetroIrisConfig.IrisPerf.SHADOW_TRANSLUCENT_BACKFACE_CULL.path()));
         registerGate("sodium.perf.RenderSectionManagerCutoutPrepassMixin",
-                () -> checkIrisAndConfig(RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path()));
+                () -> checkIrisAndAnyConfig(
+                        RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path(),
+                        RetroIrisConfig.IrisPerf.SOLID_DEPTH_PREPASS.path()));
         registerGate("iris.perf.IncludeProcessorThreadSafeMixin",
                 () -> checkConfig(RetroIrisConfig.IrisPerf.TRANSFORM_PATCHER_CACHE_AND_PARALLEL_LOAD.path()));
         registerGate("iris.perf.ProgramSetParallelMixin",
@@ -222,6 +229,8 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
                 () -> checkConfig(RetroIrisConfig.Sodium.GL_SYNC_AND_MEMORY_SAFETY_FIXES.path()));
         registerGate("sodium.fixes.BakedQuadNormalFaceMixin",
                 () -> checkConfig(RetroIrisConfig.Sodium.GL_SYNC_AND_MEMORY_SAFETY_FIXES.path()));
+        registerGate("sodium.fixes.ChunkRenderDispatcherIdleBuffersFixMixin",
+                () -> checkSodiumAndConfig(RetroIrisConfig.Sodium.CHUNK_RENDER_DISPATCHER_IDLE_BUFFERS_FIX.path()));
 
         // M4: RenderRegion Draw Batch 双缓存、UI 便利性、截图隐写与实时参数
         registerGate("sodium.perf.RenderRegionBatchCacheMixin",
@@ -352,6 +361,13 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
     private static String checkIrisAndConfig(String configPath) {
         if (!CompatGuard.isIrisPresent()) {
             return "Oculus/Iris (net.irisshaders.iris) not present";
+        }
+        return checkConfig(configPath);
+    }
+
+    private static String checkSodiumAndConfig(String configPath) {
+        if (!CompatGuard.isSodiumPresent()) {
+            return "Embeddium/Sodium not present";
         }
         return checkConfig(configPath);
     }

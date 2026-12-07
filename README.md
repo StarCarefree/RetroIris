@@ -4,7 +4,7 @@
   <p><a href="README.md">English</a> | <a href="README_ZH.md">简体中文</a></p>
 </div>
 
-RetroIris is a client-side rendering enhancement mod for **Minecraft 1.20.1 (Forge)** that backports modern Iris and Sodium performance optimizations, shader features, and bug fixes to **Oculus** and **Embeddium**.
+RetroIris is a client-side rendering enhancement mod for **Minecraft 1.20.1 (Forge)** that brings modern Iris/Sodium backports, shader features, bug fixes, and extra rendering pipeline optimizations to **Oculus** and **Embeddium**.
 
 ## Requirements
 
@@ -46,17 +46,20 @@ Nearly 20 shader and rendering fixes, including:
 
 ### Performance Optimizations
 - **Oculus**:
-  - Per-frame common uniform caching across passes.
-  - Parallel shader program loading with fixed AST cache keys.
-  - Hardware FMA-accelerated shadow frustum culling.
-  - On-demand segmented buffer allocation and elimination of redundant double rendering in the shader pack screen.
-- **Embeddium (Sodium 0.8 Backports)**:
+  - GLSL early discard optimization (hoisting safe cutout alpha discards and shadow water vertex discards).
+  - Lightweight depth prepass (Z-prepass) for forward-lit cutout terrain (foliage, grass, etc.) to reduce fragment overdraw.
+  - Hardware backface culling for translucent terrain during the standard shadow pass.
+  - Per-frame common uniform caching across passes and parallel shader program loading with fixed AST cache keys.
+  - Hardware FMA-accelerated shadow frustum culling, on-demand segmented buffer allocation, and no redundant double rendering on the shader pack screen.
+- **Embeddium (Sodium 0.8 Backports & Pipeline Optimizations)**:
+  - Fast shadow-pass chunk culling using per-region non-empty bitmasks and shadow frustum classification.
+  - Solid-layer promotion for fully opaque standard trapdoors, hidden 16×16 face culling, and narrow-face occlusion.
   - 2D linear regression upload budget estimation and deferred chunk uploads during the shadow pass.
   - Counting-sort chunk region/section distance ordering and per-pass `RenderRegion` draw batch caching.
   - Hardware `glBlitFramebuffer` fast path and `GlStateManager._viewport` caching.
-  - Angle-aware chunk occlusion culling, above-world occlusion fix, and trapdoor narrow-face occlusion.
-  - Quaternion-free particle rendering, unrolled frustum checks, and zero-biome-blend fast path.
+  - Angle-aware chunk occlusion culling, above-world occlusion fix, quaternion-free particle rendering, unrolled frustum checks, and zero-biome-blend fast path.
   - Optional F3 frame-time percentiles (`p50` / `p98` / `p99.5`), plus GL sync and native memory safety fixes.
+  - Fix Embeddium leaving vanilla `ChunkRenderDispatcher` idle off-heap chunk buffers allocated.
 
 ## Configuration & Compatibility
 

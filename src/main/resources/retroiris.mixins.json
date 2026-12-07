@@ -95,6 +95,7 @@
     "sodium.fixes.SpriteCoordinateExpanderMixin",
     "sodium.fixes.DefaultChunkRendererNullResourceMixin",
     "sodium.fixes.BakedQuadNormalFaceMixin",
+    "sodium.fixes.ChunkRenderDispatcherIdleBuffersFixMixin",
     "sodium.perf.RenderRegionBatchCacheMixin",
     "sodium.perf.SectionRenderDataStorageVersionMixin",
     "sodium.perf.ChunkRenderListSnapshotMixin",

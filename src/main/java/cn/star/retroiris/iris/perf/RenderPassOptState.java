@@ -11,6 +11,7 @@ public final class RenderPassOptState {
     }
 
     private static GlProgram<IrisChunkShaderInterface> availableCutoutPrepass;
+    private static GlProgram<IrisChunkShaderInterface> availableSolidPrepass;
     private static PrepassPhase prepassPhase = PrepassPhase.NONE;
     private static boolean allowShadowTranslucentCull;
 
@@ -24,12 +25,31 @@ public final class RenderPassOptState {
     public static void clearAvailablePrepass(GlProgram<IrisChunkShaderInterface> expected) {
         if (expected == null || availableCutoutPrepass == expected) {
             availableCutoutPrepass = null;
-            prepassPhase = PrepassPhase.NONE;
+            if (availableSolidPrepass == null) {
+                prepassPhase = PrepassPhase.NONE;
+            }
         }
     }
 
     public static GlProgram<IrisChunkShaderInterface> getAvailablePrepass() {
         return availableCutoutPrepass;
+    }
+
+    public static void setAvailableSolidPrepass(GlProgram<IrisChunkShaderInterface> program) {
+        availableSolidPrepass = program;
+    }
+
+    public static void clearAvailableSolidPrepass(GlProgram<IrisChunkShaderInterface> expected) {
+        if (expected == null || availableSolidPrepass == expected) {
+            availableSolidPrepass = null;
+            if (availableCutoutPrepass == null) {
+                prepassPhase = PrepassPhase.NONE;
+            }
+        }
+    }
+
+    public static GlProgram<IrisChunkShaderInterface> getAvailableSolidPrepass() {
+        return availableSolidPrepass;
     }
 
     public static PrepassPhase getPrepassPhase() {

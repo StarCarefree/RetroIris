@@ -290,6 +290,8 @@ public final class RetroIrisConfig {
         public static BoolOption SEGMENTED_BUFFER_ON_DEMAND_SIZE;
         public static BoolOption GLSL_EARLY_DISCARD_OPTIMIZATION;
         public static BoolOption CUTOUT_DEPTH_PREPASS;
+        public static BoolOption SOLID_DEPTH_PREPASS;
+        public static BoolOption GLSL_TRANSLUCENT_REFLECTION_EARLY_OUT;
         public static BoolOption SHADOW_TRANSLUCENT_BACKFACE_CULL;
 
         private static void init(ForgeConfigSpec.Builder builder) {
@@ -310,6 +312,10 @@ public final class RetroIrisConfig {
                     "Hoist safe cutout alpha discard and shadow water vertex discard earlier.");
             CUTOUT_DEPTH_PREPASS = defineBool(builder, "irisPerf", "cutoutDepthPrepass", true,
                     "Run a lightweight depth prepass for forward-lit cutout terrain to eliminate overdraw.");
+            SOLID_DEPTH_PREPASS = defineBool(builder, "irisPerf", "solidDepthPrepass", true,
+                    "Run a lightweight depth prepass for forward-lit solid terrain to eliminate overdraw.");
+            GLSL_TRANSLUCENT_REFLECTION_EARLY_OUT = defineBool(builder, "irisPerf", "glslTranslucentReflectionEarlyOut", true,
+                    "Short-circuit zero-contribution sky/cloud reflection work in translucent terrain shaders.");
             SHADOW_TRANSLUCENT_BACKFACE_CULL = defineBool(builder, "irisPerf", "shadowTranslucentBackfaceCull", true,
                     "Enable hardware backface culling for translucent terrain during standard shadow pass.");
             builder.pop();
@@ -336,6 +342,7 @@ public final class RetroIrisConfig {
         public static BoolOption WATERLOGGED_FLUID_CULL_FIX;
         public static BoolOption LIGHT_SOURCE_AO_FIX;
         public static BoolOption GL_SYNC_AND_MEMORY_SAFETY_FIXES;
+        public static BoolOption CHUNK_RENDER_DISPATCHER_IDLE_BUFFERS_FIX;
 
         public static BoolOption RENDER_REGION_DRAW_BATCH_CACHE;
         public static BoolOption SHADOW_PASS_FAST_CULLING;
@@ -379,6 +386,8 @@ public final class RetroIrisConfig {
                     "Fix ambient occlusion and sky light normalization near light sources.");
             GL_SYNC_AND_MEMORY_SAFETY_FIXES = defineBool(builder, "sodium", "glSyncAndMemorySafetyFixes", true,
                     "Backport Sodium GL fence, staging buffer, arena overflow, and NativeBuffer safety fixes.");
+            CHUNK_RENDER_DISPATCHER_IDLE_BUFFERS_FIX = defineBool(builder, "sodium", "chunkRenderDispatcherIdleBuffersFix", true,
+                    "Fix Embeddium leaving vanilla ChunkRenderDispatcher idle off-heap chunk buffers allocated.");
 
             RENDER_REGION_DRAW_BATCH_CACHE = defineBool(builder, "sodium", "renderRegionDrawBatchCache", true,
                     "Cache RenderRegion draw batches separately for main and shadow passes.");

@@ -37,12 +37,14 @@ public class TransformPatcherEarlyDiscardMixin {
     ) {
         boolean earlyDiscard = RetroIrisConfig.IrisPerf.GLSL_EARLY_DISCARD_OPTIMIZATION.get();
         boolean cutoutPrepass = RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.get();
-        if (!earlyDiscard && !cutoutPrepass) {
+        boolean solidPrepass = RetroIrisConfig.IrisPerf.SOLID_DEPTH_PREPASS.get();
+        boolean reflectionEarlyOut = RetroIrisConfig.IrisPerf.GLSL_TRANSLUCENT_REFLECTION_EARLY_OUT.get();
+        if (!earlyDiscard && !cutoutPrepass && !solidPrepass && !reflectionEarlyOut) {
             return original;
         }
         try {
             return GlslEarlyDiscardOptimizer.optimizeSodiumShaders(
-                    name, original, alpha, earlyDiscard, cutoutPrepass
+                    name, original, alpha, earlyDiscard, cutoutPrepass, solidPrepass, reflectionEarlyOut
             );
         } catch (Throwable t) {
             return original;
