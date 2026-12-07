@@ -37,6 +37,8 @@
     "iris.perf.TransformPatcherEarlyDiscardMixin",
     "iris.perf.IrisChunkProgramOverridesZPrepassMixin",
     "iris.perf.ShadowRendererTranslucentCullMixin",
+    "iris.perf.ShadowRendererEntityCullMixin",
+    "iris.perf.FullyBufferedMultiBufferSourceShadowGlintMixin",
     "iris.perf.IncludeProcessorThreadSafeMixin",
     "iris.perf.ProgramSetParallelMixin",
     "iris.perf.ShaderPackScreenPerfMixin",

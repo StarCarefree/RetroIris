@@ -100,6 +100,19 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
                         RetroIrisConfig.IrisPerf.SOLID_DEPTH_PREPASS.path()));
         registerGate("iris.perf.ShadowRendererTranslucentCullMixin",
                 () -> checkConfig(RetroIrisConfig.IrisPerf.SHADOW_TRANSLUCENT_BACKFACE_CULL.path()));
+        registerGate("iris.perf.ShadowRendererEntityCullMixin", () -> {
+            if (!CompatGuard.isIrisPresent()) {
+                return "Oculus/Iris (net.irisshaders.iris) not present";
+            }
+            if (RetroIrisConfig.IrisPerf.SHADOW_SKIP_GLINT.get()
+                    || RetroIrisConfig.IrisPerf.SHADOW_ENTITY_SKIP_ZERO_SKY_LIGHT.get()
+                    || RetroIrisConfig.IrisPerf.SHADOW_ENTITY_MIN_TEXELS.get() > 0) {
+                return null;
+            }
+            return "disabled in config (irisPerf.shadowSkipGlint, irisPerf.shadowEntitySkipZeroSkyLight, irisPerf.shadowEntityMinTexels)";
+        });
+        registerGate("iris.perf.FullyBufferedMultiBufferSourceShadowGlintMixin",
+                () -> checkIrisAndConfig(RetroIrisConfig.IrisPerf.SHADOW_SKIP_GLINT.path()));
         registerGate("sodium.perf.DefaultChunkRendererCutoutAndShadowMixin",
                 () -> checkIrisAndAnyConfig(
                         RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path(),

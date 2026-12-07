@@ -293,6 +293,10 @@ public final class RetroIrisConfig {
         public static BoolOption SOLID_DEPTH_PREPASS;
         public static BoolOption GLSL_TRANSLUCENT_REFLECTION_EARLY_OUT;
         public static BoolOption SHADOW_TRANSLUCENT_BACKFACE_CULL;
+        public static BoolOption SHADOW_SKIP_GLINT;
+        public static BoolOption SHADOW_ENTITY_SKIP_ZERO_SKY_LIGHT;
+        public static IntOption SHADOW_ENTITY_MIN_TEXELS;
+        public static IntOption SHADOW_ENTITY_CULL_MIN_DISTANCE;
 
         private static void init(ForgeConfigSpec.Builder builder) {
             builder.push("irisPerf");
@@ -318,6 +322,14 @@ public final class RetroIrisConfig {
                     "Short-circuit zero-contribution sky/cloud reflection work in translucent terrain shaders.");
             SHADOW_TRANSLUCENT_BACKFACE_CULL = defineBool(builder, "irisPerf", "shadowTranslucentBackfaceCull", true,
                     "Enable hardware backface culling for translucent terrain during standard shadow pass.");
+            SHADOW_SKIP_GLINT = defineBool(builder, "irisPerf", "shadowSkipGlint", true,
+                    "Skip glint overlay RenderTypes during non-voxelized shadow pass (strictly lossless).");
+            SHADOW_ENTITY_SKIP_ZERO_SKY_LIGHT = defineBool(builder, "irisPerf", "shadowEntitySkipZeroSkyLight", true,
+                    "Cull small/medium entities in completely enclosed zero-skylight spaces during non-voxelized shadow pass.");
+            SHADOW_ENTITY_MIN_TEXELS = defineInt(builder, "irisPerf", "shadowEntityMinTexels", 2, 0, 8,
+                    "Minimum shadow-map texel footprint for distant small entities during orthogonal shadow pass (0 disables).");
+            SHADOW_ENTITY_CULL_MIN_DISTANCE = defineInt(builder, "irisPerf", "shadowEntityCullMinDistance", 16, 8, 64,
+                    "Minimum distance in blocks before shadow entity culling applies.");
             builder.pop();
         }
     }

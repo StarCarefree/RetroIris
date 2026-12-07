@@ -14,6 +14,7 @@ public final class RenderPassOptState {
     private static GlProgram<IrisChunkShaderInterface> availableSolidPrepass;
     private static PrepassPhase prepassPhase = PrepassPhase.NONE;
     private static boolean allowShadowTranslucentCull;
+    private static boolean skipShadowGlint;
 
     private RenderPassOptState() {
     }
@@ -70,5 +71,13 @@ public final class RenderPassOptState {
 
     public static void setAllowShadowTranslucentCull(boolean allow) {
         allowShadowTranslucentCull = allow;
+    }
+
+    public static boolean isSkipShadowGlint() {
+        return skipShadowGlint;
+    }
+
+    public static void setSkipShadowGlint(boolean skip) {
+        skipShadowGlint = skip;
     }
 }
