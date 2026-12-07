@@ -113,6 +113,30 @@ public class RetroIrisMixinPlugin implements IMixinConfigPlugin {
         });
         registerGate("iris.perf.FullyBufferedMultiBufferSourceShadowGlintMixin",
                 () -> checkIrisAndConfig(RetroIrisConfig.IrisPerf.SHADOW_SKIP_GLINT.path()));
+        registerGate("iris.perf.ShadowRendererQuadSortMixin",
+                () -> checkIrisAndConfig(RetroIrisConfig.IrisPerf.SHADOW_SKIP_TRANSLUCENT_SORT.path()));
+        registerGate("iris.perf.SegmentedBufferBuilderShadowSortMixin",
+                () -> checkIrisAndConfig(RetroIrisConfig.IrisPerf.SHADOW_SKIP_TRANSLUCENT_SORT.path()));
+        registerGate("perf.BufferBuilderQuadSortMixin",
+                () -> checkConfig(RetroIrisConfig.IrisPerf.FLAT_QUAD_SORTING.path()));
+        registerGate("iris.perf.ClientLevelSkyColorFastMixin", () -> {
+            if (!CompatGuard.isIrisPresent()) {
+                return "Oculus/Iris (net.irisshaders.iris) not present";
+            }
+            if (CompatGuard.hasAfopCubicSamplerMixin() || CompatGuard.hasAfopClientLevelSkyMixin()) {
+                return "bypassed for afop sky/cubic sampler mixin";
+            }
+            return checkConfig(RetroIrisConfig.IrisPerf.FAST_BIOME_SKY_FOG_SAMPLER.path());
+        });
+        registerGate("iris.perf.FogRendererFastMixin", () -> {
+            if (!CompatGuard.isIrisPresent()) {
+                return "Oculus/Iris (net.irisshaders.iris) not present";
+            }
+            if (CompatGuard.hasAfopCubicSamplerMixin() || CompatGuard.hasAfopFogRendererMixin()) {
+                return "bypassed for afop fog/cubic sampler mixin";
+            }
+            return checkConfig(RetroIrisConfig.IrisPerf.FAST_BIOME_SKY_FOG_SAMPLER.path());
+        });
         registerGate("sodium.perf.DefaultChunkRendererCutoutAndShadowMixin",
                 () -> checkIrisAndAnyConfig(
                         RetroIrisConfig.IrisPerf.CUTOUT_DEPTH_PREPASS.path(),

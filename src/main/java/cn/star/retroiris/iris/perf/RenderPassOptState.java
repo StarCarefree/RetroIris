@@ -15,6 +15,7 @@ public final class RenderPassOptState {
     private static PrepassPhase prepassPhase = PrepassPhase.NONE;
     private static boolean allowShadowTranslucentCull;
     private static boolean skipShadowGlint;
+    private static boolean skipShadowQuadSort;
 
     private RenderPassOptState() {
     }
@@ -79,5 +80,13 @@ public final class RenderPassOptState {
 
     public static void setSkipShadowGlint(boolean skip) {
         skipShadowGlint = skip;
+    }
+
+    public static boolean isSkipShadowQuadSort() {
+        return skipShadowQuadSort;
+    }
+
+    public static void setSkipShadowQuadSort(boolean skip) {
+        skipShadowQuadSort = skip;
     }
 }

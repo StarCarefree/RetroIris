@@ -20,6 +20,9 @@ public final class CompatGuard {
     private static final String DH_CLASS_RESOURCE = "com/seibel/distanthorizons/api/DhApi.class";
     private static final String IRIS_ADDITIONS_MIXINS_RESOURCE = "iris_additions.mixins.json";
     private static final String FLEROVIUM_MIXINS_RESOURCE = "flerovium.mixins.json";
+    private static final String AFOP_CUBIC_SAMPLER_MIXIN = "cn/star/afop/mixin/minecraft/client/CubicSamplerFastMixin.class";
+    private static final String AFOP_CLIENT_LEVEL_SKY_MIXIN = "cn/star/afop/mixin/minecraft/client/ClientLevelSkyColorFastMixin.class";
+    private static final String AFOP_FOG_RENDERER_MIXIN = "cn/star/afop/mixin/minecraft/client/FogRendererFastMixin.class";
 
     private static volatile boolean initialized;
     private static volatile boolean irisPresent;
@@ -31,6 +34,9 @@ public final class CompatGuard {
     private static volatile boolean euphoriaPatcher110Plus;
     private static volatile boolean irisAdditionsPresent;
     private static volatile boolean fleroviumPresent;
+    private static volatile boolean afopCubicSamplerMixinPresent;
+    private static volatile boolean afopClientLevelSkyMixinPresent;
+    private static volatile boolean afopFogRendererMixinPresent;
     private static volatile Map<String, String> modVersions = Collections.emptyMap();
 
     private CompatGuard() {
@@ -51,6 +57,9 @@ public final class CompatGuard {
             dhPresent = cl.getResource(DH_CLASS_RESOURCE) != null;
             boolean irisAdditionsResource = cl.getResource(IRIS_ADDITIONS_MIXINS_RESOURCE) != null;
             boolean fleroviumResource = cl.getResource(FLEROVIUM_MIXINS_RESOURCE) != null;
+            afopCubicSamplerMixinPresent = cl.getResource(AFOP_CUBIC_SAMPLER_MIXIN) != null;
+            afopClientLevelSkyMixinPresent = cl.getResource(AFOP_CLIENT_LEVEL_SKY_MIXIN) != null;
+            afopFogRendererMixinPresent = cl.getResource(AFOP_FOG_RENDERER_MIXIN) != null;
 
             Map<String, String> detected = new LinkedHashMap<>();
             LoadingModList modList = safeGetLoadingModList();
@@ -179,6 +188,21 @@ public final class CompatGuard {
         return fleroviumPresent;
     }
 
+    public static boolean hasAfopCubicSamplerMixin() {
+        ensureInitialized();
+        return afopCubicSamplerMixinPresent;
+    }
+
+    public static boolean hasAfopClientLevelSkyMixin() {
+        ensureInitialized();
+        return afopClientLevelSkyMixinPresent;
+    }
+
+    public static boolean hasAfopFogRendererMixin() {
+        ensureInitialized();
+        return afopFogRendererMixinPresent;
+    }
+
     public static String getDetectedVersion(String modId) {
         ensureInitialized();
         return modVersions.get(modId);
@@ -210,6 +234,14 @@ public final class CompatGuard {
         }
         if (chloridePresent) {
             LOGGER.info("[RetroIris] Chloride detected: keeping non-invasive hooks and avoiding HUD/foliage/fog overrides.");
+        }
+        if (afopCubicSamplerMixinPresent || afopClientLevelSkyMixinPresent || afopFogRendererMixinPresent) {
+            LOGGER.info(
+                    "[RetroIris] AFoP sky/fog sampler mixins detected (cubic={}, sky={}, fog={}): yielding RetroIris sky/fog sampler mixins.",
+                    afopCubicSamplerMixinPresent,
+                    afopClientLevelSkyMixinPresent,
+                    afopFogRendererMixinPresent
+            );
         }
     }
 }

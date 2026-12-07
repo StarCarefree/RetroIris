@@ -297,6 +297,9 @@ public final class RetroIrisConfig {
         public static BoolOption SHADOW_ENTITY_SKIP_ZERO_SKY_LIGHT;
         public static IntOption SHADOW_ENTITY_MIN_TEXELS;
         public static IntOption SHADOW_ENTITY_CULL_MIN_DISTANCE;
+        public static BoolOption FLAT_QUAD_SORTING;
+        public static BoolOption SHADOW_SKIP_TRANSLUCENT_SORT;
+        public static BoolOption FAST_BIOME_SKY_FOG_SAMPLER;
 
         private static void init(ForgeConfigSpec.Builder builder) {
             builder.push("irisPerf");
@@ -330,6 +333,12 @@ public final class RetroIrisConfig {
                     "Minimum shadow-map texel footprint for distant small entities during orthogonal shadow pass (0 disables).");
             SHADOW_ENTITY_CULL_MIN_DISTANCE = defineInt(builder, "irisPerf", "shadowEntityCullMinDistance", 16, 8, 64,
                     "Minimum distance in blocks before shadow entity culling applies.");
+            FLAT_QUAD_SORTING = defineBool(builder, "irisPerf", "flatQuadSorting", true,
+                    "Use zero-allocation flat float array centroids and reusable sort buffers in BufferBuilder quad sorting.");
+            SHADOW_SKIP_TRANSLUCENT_SORT = defineBool(builder, "irisPerf", "shadowSkipTranslucentSort", true,
+                    "Skip translucent quad sorting during shadow pass when shader blending is provably disabled.");
+            FAST_BIOME_SKY_FOG_SAMPLER = defineBool(builder, "irisPerf", "fastBiomeSkyFogSampler", true,
+                    "Use zero-allocation cubic biome color sampling for sky and fog when Oculus/Mekalus disables Embeddium sky mixins.");
             builder.pop();
         }
     }

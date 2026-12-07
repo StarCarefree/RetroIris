@@ -3,16 +3,12 @@ package cn.star.retroiris.mixin.iris.perf;
 import cn.star.retroiris.config.RetroIrisConfig;
 import cn.star.retroiris.iris.perf.RenderPassOptState;
 import cn.star.retroiris.iris.perf.ShadowEntityCuller;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.irisshaders.iris.mixin.LevelRendererAccessor;
 import net.irisshaders.iris.shadows.ShadowRenderer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Final;
@@ -63,7 +59,7 @@ public abstract class ShadowRendererEntityCullMixin {
         RenderPassOptState.setSkipShadowGlint(false);
     }
 
-    @WrapOperation(
+    @ModifyExpressionValue(
             method = "renderEntities(Lnet/irisshaders/iris/mixin/LevelRendererAccessor;Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lcom/mojang/blaze3d/vertex/PoseStack;FLnet/minecraft/client/renderer/culling/Frustum;DDD)I",
             at = @At(
                     value = "INVOKE",
@@ -73,19 +69,14 @@ public abstract class ShadowRendererEntityCullMixin {
             remap = false
     )
     private boolean retroiris$cullShadowEntity(
-            EntityRenderDispatcher dispatcher,
-            Entity entity,
-            Frustum frustum,
-            double camX,
-            double camY,
-            double camZ,
-            Operation<Boolean> original
+            boolean original,
+            @Local Entity entity,
+            @Local(argsOnly = true, ordinal = 0) double camX,
+            @Local(argsOnly = true, ordinal = 1) double camY,
+            @Local(argsOnly = true, ordinal = 2) double camZ
     ) {
-        if (!original.call(dispatcher, entity, frustum, camX, camY, camZ)) {
-            return false;
-        }
-        if (!ShadowEntityCuller.isEntityCullingEnabled()) {
-            return true;
+        if (!original || !ShadowEntityCuller.isEntityCullingEnabled()) {
+            return original;
         }
         return !ShadowEntityCuller.shouldCullShadowEntity(
                 entity,
