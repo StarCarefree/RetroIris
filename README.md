@@ -47,18 +47,18 @@ Nearly 20 shader and rendering fixes, including:
 ### Performance Optimizations
 - **Oculus**:
   - GLSL early discard optimization (hoisting safe cutout alpha discards and shadow water vertex discards).
-  - Lightweight depth prepass (Z-prepass) for forward-lit cutout terrain (foliage, grass, etc.) to reduce fragment overdraw.
+  - Lightweight depth prepass (Z-prepass) for forward-lit solid and cutout terrain to reduce fragment overdraw, plus zero-contribution reflection early-out in translucent shaders.
   - Hardware backface culling for translucent terrain during the standard shadow pass.
   - Per-frame common uniform caching across passes and parallel shader program loading with fixed AST cache keys.
   - Hardware FMA-accelerated shadow frustum culling, on-demand segmented buffer allocation, and no redundant double rendering on the shader pack screen.
 - **Embeddium (Sodium 0.8 Backports & Pipeline Optimizations)**:
-  - Fast shadow-pass chunk culling using per-region non-empty bitmasks and shadow frustum classification.
+  - Fast shadow-pass chunk culling with per-region non-empty bitmasks, shadow frustum classification, and render-list caching.
   - Solid-layer promotion for fully opaque standard trapdoors, hidden 16×16 face culling, and narrow-face occlusion.
   - 2D linear regression upload budget estimation and deferred chunk uploads during the shadow pass.
   - Counting-sort chunk region/section distance ordering and per-pass `RenderRegion` draw batch caching.
   - Hardware `glBlitFramebuffer` fast path and `GlStateManager._viewport` caching.
   - Angle-aware chunk occlusion culling, above-world occlusion fix, quaternion-free particle rendering, unrolled frustum checks, and zero-biome-blend fast path.
-  - Optional F3 frame-time percentiles (`p50` / `p98` / `p99.5`), plus GL sync and native memory safety fixes.
+  - Optional F3 frame-time percentiles (`p50` / `p98` / `p99.5`), GL sync & native memory safety fixes, and a fix for Embeddium leaving idle vanilla off-heap chunk buffers allocated.
   - Fix Embeddium leaving vanilla `ChunkRenderDispatcher` idle off-heap chunk buffers allocated.
 
 ## Configuration & Compatibility
